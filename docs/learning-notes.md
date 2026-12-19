@@ -57,3 +57,31 @@ Agar database design kamzor ho, secrets code mein hardcoded hon, ya fake data po
 ### Practice Question
 **Q:** Why add partial unique indexes on `ResourceAssignment` if our TypeScript engine already checks patient exclusivity?
 **Suggested answer points:** Engine checks run on a snapshot before the database write. Under concurrent requests, two transactions could both pass the in-memory check. PostgreSQL partial unique indexes (`WHERE state IN ('RESERVED', 'ACTIVE')`) act as an atomic backstop that guarantees a patient, step, or resource can never have two concurrent active assignments.
+
+---
+
+## Phase 2 — Pure Scheduling Engine, ETA E1–E11 & Simulator (`VERIFIED`)
+
+### Everyday Problem
+Diagnostic centre ka asli "dimag" yahi engine hai: agar galat patient ko call kiya (blocked test, incompatible station, ya already kisi aur room mein), to poora operations toot jata hai.
+
+### Hinglish Understanding
+Humne engine ko **pure TypeScript** (`src/lib/engine/`) mein banaya — zero React, zero Prisma, zero Clerk, zero `Date.now()`, zero `process.env`.
+- **Stage A (`eligibility.ts`):** Hard checks (visit checked-in, patient present, patient kisi aur room mein busy nahi, dependencies done, resource compatible + available + not reserved, appointment early/late rule).
+- **Stage B (`ranking.ts`):** Sirf eligible tasks ko rank karo — Tier 0 (staff urgent), Tier 1 (`effectiveWait >= 90 min`), Tier 2 (`effectiveWait + 20m bonus` if on-time appointment). Tie-breakers: check-in → appointment → task ID.
+- **ETA (`eta.ts`):** Greedy list simulation se honest time range (`0–5`, `20–40`, etc.), limited history (<3 samples → `40%` buffer), ya explicit `RESOURCE_UNAVAILABLE` / `DEPENDENCY_ETA_UNAVAILABLE`.
+- **Smart Routing (`routing.ts`):** Multi-test patient ko pehle wo test bhejo jiska compatible resource free ya shortest wait par ho (tie-break: longer duration).
+- **Lazy Reconcile (`reconcile.ts`):** Serverless-safe idempotent function — 10-min no-show hold expire hone par `NO_SHOW` aur resource reservation release atomically.
+- **FIFO vs FlowDesk Simulator (`simulator.ts`):** Pure in-memory run on 500 patients / 1,139 tasks. **Honest result:** max wait `142 → 136 min` (-6 min), par `>=90 min` waits `156 → 201` (+45) — kyunki morning surge mein 70% appointments ko `+20m` bonus dene se walk-ins zyada der Tier 2 mein wait karke Tier 1 wall ko hit karti hain!
+
+### Interview-Ready English
+"The scheduling engine under `src/lib/engine/` is pure, deterministic TypeScript with injected `nowMs` and `policy`. It enforces two-stage scheduling: hard eligibility filtering first (including patient exclusivity, resource compatibility, dependencies, and appointment timing), followed by transparent minute-unit tiers and deterministic tie-breakers. Explanations in `explain.ts` are derived strictly from the winning and runner-up structured records. The same pure engine powers exact ETA range estimation (verified against vectors E1–E11), multi-test smart routing, idempotent lazy reconciliation, and an in-memory 500-patient FIFO vs FlowDesk simulator."
+
+### Actual Files & Proof
+- `src/lib/engine/{types,policy,eligibility,ranking,explain,eta,routing,reconcile,simulator,index}.ts`
+- `scripts/run-comparison.ts`, `docs/simulation-evidence.md`
+- Verified via `npm run test:unit` (43/43 passing: `engine.test.ts` 16, `eta.test.ts` 12, `simulator.test.ts` 2, `clock.test.ts` 3, `env.test.ts` 4, `check-hardcoding.test.ts` 6).
+
+### Practice Question
+**Q:** Why did FlowDesk reduce maximum wait from 142 to 136 minutes yet increase the count of waits >= 90 minutes from 156 to 201 in our simulation?
+**Suggested answer points:** Giving 70% of visits a 20-minute appointment bonus during a >125% morning surge delays walk-ins within Tier 2 until more of them cross the 90-minute threshold; once in Tier 1, anti-starvation prevents the absolute tail from reaching 142 minutes. Reporting that honestly highlights a real policy-tuning trade-off.

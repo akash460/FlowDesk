@@ -28,11 +28,11 @@ Status labels: `PLANNED` | `IN PROGRESS` | `IMPLEMENTED` | `VERIFIED` | `PARTIAL
 | P1-03 | Hygiene | `scripts/check-hardcoding.ts` + fixture tests + `.gitleaks.toml` | P1 | VERIFIED | `tests/unit/check-hardcoding.test.ts` (6/6), 0 violations |
 | P1-04 | DB | Prisma schema, enums, constraints, indexes, migrations | P0 | VERIFIED | `prisma/migrations/20261219191603_init_flowdesk_schema/` applied to dev & test DBs |
 | P1-05 | Seed | Capacity sanity check + deterministic seed (500 visits, 12 doctors, 8 stations, 10 tests) + prod safety guard | P0 | VERIFIED | `docs/simulation-evidence.md` (STATION 90.7%, DOCTOR 91.4%), idempotency checked |
-| P2-01 | Engine | Pure eligibility, tiered priority, tie-breakers, resource matching, patient exclusivity, dependencies | P0 | PLANNED | — |
-| P2-02 | Engine | Multi-test smart routing, no-show hold, retained requeue credit, displacement credit, lazy `reconcile` | P0 | PLANNED | — |
-| P2-03 | Engine | Deterministic ETA range (E1–E11 + property tests) & structured explainability | P0 | PLANNED | — |
-| P2-04 | Tests | All 34 engine / ETA / time-domain unit tests | P0 | PLANNED | — |
-| P2-05 | Bonus Sim | Pure deterministic FIFO vs FlowDesk discrete-event simulator | P2 | PLANNED | — |
+| P2-01 | Engine | Pure eligibility, tiered priority, tie-breakers, resource matching, patient exclusivity, dependencies | P0 | VERIFIED | `src/lib/engine/`, `tests/unit/engine.test.ts` (16/16) |
+| P2-02 | Engine | Multi-test smart routing, no-show hold, retained requeue credit, displacement credit, lazy `reconcile` | P0 | VERIFIED | `src/lib/engine/routing.ts`, `reconcile.ts`, `ranking.ts` |
+| P2-03 | Engine | Deterministic ETA range (E1–E11 + property tests) & structured explainability | P0 | VERIFIED | `src/lib/engine/eta.ts`, `explain.ts`, `tests/unit/eta.test.ts` (12/12) |
+| P2-04 | Tests | All pure engine / ETA / purity unit tests | P0 | VERIFIED | `npm run test:unit` (43/43 passing) |
+| P2-05 | Bonus Sim | Pure deterministic FIFO vs FlowDesk discrete-event simulator | P2 | VERIFIED | `src/lib/engine/simulator.ts`, `scripts/run-comparison.ts`, `docs/simulation-evidence.md` |
 | P3-01 | Auth | Clerk integration + DB `StaffUser` + `requireRole` + `canAssignUrgency` + `demoReviewer` + dev stub guard | P0 | PLANNED | — |
 | P3-02 | Security | Strict Zod `.strict()`, Origin checks, safe error shape, headers, rate limiting, HMAC public token | P0/P1 | PLANNED | — |
 | P3-03 | API | Patients, visits, dependencies, appointments, check-in, public status token lifecycle | P0 | PLANNED | — |
@@ -56,7 +56,8 @@ Status labels: `PLANNED` | `IN PROGRESS` | `IMPLEMENTED` | `VERIFIED` | `PARTIAL
 | Milestone | Commit | Message | Key Checks Executed | Result | Known Issues |
 |---|---|---|---|---|---|
 | Phase 0 | `92f55f1` | `docs: add implementation plan and baseline tracking` | `git init -b main`, read full PRD & PDF, inspect toolchain | Pass | Local PG 16 verified accepting connections in Phase 1; Clerk/Neon credentials not supplied |
-| Phase 1 | *(pending commit)* | `feat(db): initialize foundation, validated config, schema, and seed` | `prisma validate/generate/migrate deploy` (dev+test), `seed:capacity`, `seed:day-start` (x2), `test:unit` (13/13), `check:hardcoding` (0), `typecheck` (0), `lint` (0) | Pass | `npm install` reported 10 transitive audit findings (will inspect `npm audit --omit=dev` in Phase 6); pure engine unit tests next in Phase 2 |
+| Phase 1 | `2d3c0a2` | `feat(db): initialize foundation, validated config, schema, and seed` | `prisma validate/generate/migrate deploy` (dev+test), `seed:capacity`, `seed:day-start` (x2), `test:unit` (13/13), `check:hardcoding` (0), `typecheck` (0), `lint` (0) | Pass | `npm install` reported 10 transitive audit findings (will inspect `npm audit --omit=dev` in Phase 6) |
+| Phase 2 | *(pending commit)* | `feat(engine): implement pure scheduling engine, ETA, and simulator` | `test:unit` (43/43), `scripts/run-comparison.ts`, `check:hardcoding` (0), `typecheck` (0), `lint` (0) | Pass | Simulator showed mixed result honestly (`maxWait` 142→136, `>=90m` 156→201); documented in `docs/simulation-evidence.md` |
 
 ---
 
