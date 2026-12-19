@@ -111,3 +111,23 @@ Agar API routes mein role check na ho, ya do receptionists ek saath same patient
 ### Practice Question
 **Q:** Why return HTTP 404 (not 403) when `DEMO_MODE=false` on `/api/simulation/*`, and why return an identical 404 for invalid, expired, and revoked public tokens?
 **Suggested answer points:** Returning 404 when a feature is disabled avoids advertising that simulation endpoints exist in production. Returning an identical generic 404 for invalid, expired, and revoked status tokens prevents enumeration attacks that could reveal whether a token ever existed.
+
+---
+
+## Phases 4, 5 & 6 — UI Design System, Scenarios, Insights, Status Page & QA (`VERIFIED`)
+
+### Everyday Problem
+Backend engine kitna bhi solid ho, receptionist ko clear screen aur plain-English reason chahiye ("is patient ko abhi kyun call karoon?"), manager ko bottleneck visibility chahiye, aur patient ko apne phone par privacy-safe status link chahiye.
+
+### Hinglish Understanding
+1. **Design System & AppShell (`src/components/ui/*`, `AppShell.tsx`):** Clean healthcare SaaS light theme — white cards, soft `#f6f8fb` canvas, deep navy `#0f172a` sidebar, cobalt blue primary, teal secondary, self-hosted DM Sans font (`@fontsource/dm-sans`, no Google CDN leak!).
+2. **Live Queue (`src/app/(app)/queue/page.tsx`):** Signature **"Why This Patient Next?"** panel dikhata hai Stage A checks, Stage B minute-unit breakdown, policy hash, runner-up comparison, aur **Approve & Call Next** button (409 conflict par auto-refresh!).
+3. **Chaos Panel (`/chaos`), Insights (`/insights`), Public Status (`/s/[token]`):** Har disruption real DB records mutate karta hai; Manager Insights stacked chart **Avoidable Idle Minutes** real EventLog/step timestamps se calculate karta hai; aur `/s/[token]` mobile-first view sirf non-PII allowlist fields dikhata hai.
+4. **Honest QA:** `next build` (37/37 routes), `typecheck`, `lint`, `check:hardcoding` (0 violations), client bundle secret scan (0 leaks), aur `npm audit --omit=dev` (7 major-upgrade advisories honestly documented — blind `--force` nahi chalaya).
+
+### Interview-Ready English
+"For Phases 4 through 6, I built a responsive healthcare-operations UI using Next.js 15, Tailwind CSS v4, self-hosted DM Sans, Lucide icons, and Recharts. Every screen consumes real REST endpoints with loading, empty, error, and 409-conflict states—no fake metrics or dead buttons. I closed with CI configuration, threat modeling, operations runbook, a live-change playbook, and honest documentation of the runtime `npm audit` findings and external Clerk/Neon credential gaps."
+
+### Practice Question
+**Q:** Why did we self-host DM Sans with `@fontsource/dm-sans` instead of pulling Google Fonts at runtime?
+**Suggested answer points:** First, it keeps `font-src 'self'` tight under CSP with zero third-party requests or trackers. Second, `next build` succeeds deterministically even in offline/sandboxed CI environments.

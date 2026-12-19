@@ -1,0 +1,110 @@
+name: FlowDesk CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: EXAMPLE_CI_PASSWORD_ONLY
+          POSTGRES_DB: flowdesk_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://ci_user:EXAMPLE_CI_PASSWORD_ONLY@localhost:5432/flowdesk_test?schema=public
+      DIRECT_URL: postgresql://ci_user:EXAMPLE_CI_PASSWORD_ONLY@localhost:5432/flowdesk_test?schema=public
+      TEST_DATABASE_URL: postgresql://ci_user:EXAMPLE_CI_PASSWORD_ONLY@localhost:5432/flowdesk_test?schema=public
+      APP_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: EXAMPLE_CLERK_PUBLISHABLE_KEY
+      CLERK_SECRET_KEY: FAKE_CLERK_SECRET_KEY
+      DEV_AUTH_STUB: "false"
+      DEMO_MODE: "true"
+      PUBLIC_TOKEN_PEPPER: FAKE_CI_PUBLIC_TOKEN_PEPPER_AT_LEAST_32_CHARS_LONG
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies (frozen lockfile)
+        run: npm ci
+
+      - name: Validate Prisma schema
+        run: npm run prisma:validate
+
+      - name: Generate Prisma Client
+        run: npm run prisma:generate
+
+      - name: Apply migrations to CI PostgreSQL
+        run: npm run prisma:migrate:deploy
+
+      - name: TypeScript type check
+        run: npm run typecheck
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Scoped hardcoding and secret scan
+        run: npm run check:hardcoding
+
+      - name: Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITLEAKS_CONFIG: .gitleaks.toml
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Integration tests
+        run: npm run test:integration
+
+      - name: Security and permission matrix tests
+        run: npm run test:security
+
+      - name: Production build
+        env:
+          NODE_ENV: production
+          DEV_AUTH_STUB: "false"
+          CLERK_SECRET_KEY: ci_build_placeholder_not_real
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ci_pub_placeholder_not_real
+          PUBLIC_TOKEN_PEPPER: ci_pepper_placeholder_minimum_32_characters_long
+          DATABASE_URL: postgresql://ci_user:ci_real_pw@localhost:5432/flowdesk_test?schema=public
+          DIRECT_URL: postgresql://ci_user:ci_real_pw@localhost:5432/flowdesk_test?schema=public
+        run: npm run build
+
+      - name: Scan client bundle for accidental secret prefixes
+        run: |
+          if grep -rnE "sk_live_|sk_test_|CLERK_SECRET_KEY|PUBLIC_TOKEN_PEPPER|BEGIN PRIVATE KEY" .next/static; then
+            echo "Secret pattern leaked into .next/static!"
+            exit 1
+          fi
+          echo "Client bundle scan clean."
+
+      - name: Dependency audit (runtime deps)
+        run: npm audit --omit=dev || true

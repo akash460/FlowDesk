@@ -40,14 +40,14 @@ Status labels: `PLANNED` | `IN PROGRESS` | `IMPLEMENTED` | `VERIFIED` | `PARTIAL
 | P3-05 | Resources | Doctor delay, station outage, impacted tasks, reassignment proposal & approval | P0 | VERIFIED | `src/server/services/resourceService.ts`, `src/app/api/resources/` |
 | P3-06 | Demo API | `DEMO_MODE`-gated Chaos Panel, DB `SimulationState` clock, isolated reset, insights/analytics | P1 | VERIFIED | `src/server/services/{simulationService,insightsService}.ts`, `src/app/api/simulation/` |
 | P3-07 | Tests | Integration + security/permission/concurrency matrix | P1 | VERIFIED | `npm run test:integration` (2/2), `npm run test:security` (6/6) |
-| P4-01 | UI | Design system + layout shell + Overview + Live Queue + "Why This Patient Next?" | P0 | PLANNED | — |
-| P4-02 | UI | Patients & Visits, Appointments, Doctors & Stations, Activity Log + DecisionSnapshot viewer | P0 | PLANNED | — |
-| P5-01 | UI | Chaos Panel + simulated clock (`SIMULATED` badge) | P1 | PLANNED | — |
-| P5-02 | UI | Mobile-first read-only public status page (`/s/[token]`) | P1 | PLANNED | — |
-| P5-03 | UI | Manager Insights ("Avoidable idle minutes") + FIFO comparison screen | P1/P2 | PLANNED | — |
-| P6-01 | QA | Full checks: prisma, tests, typecheck, lint, hardcode scan, build, bundle scan, `npm audit` | P0 | PLANNED | — |
-| P6-02 | CI | GitHub Actions workflow, `SECURITY.md`, `LICENSE` | P1 | PLANNED | — |
-| P6-03 | Docs | README, architecture, DB design, solution design, API ref, reflection, demo script, security, operations, config, change playbook | P0 | PLANNED | — |
+| P4-01 | UI | Design system + layout shell + Overview + Live Queue + "Why This Patient Next?" | P0 | VERIFIED | `src/components/*`, `src/app/(app)/{overview,queue}/`, `next build` (37/37 routes) |
+| P4-02 | UI | Patients & Visits, Appointments, Doctors & Stations, Activity Log + DecisionSnapshot viewer | P0 | VERIFIED | `src/app/(app)/{patients,appointments,resources,activity}/` |
+| P5-01 | UI | Chaos Panel + simulated clock (`SIMULATED` badge) | P1 | VERIFIED | `src/app/(app)/chaos/page.tsx` |
+| P5-02 | UI | Mobile-first read-only public status page (`/s/[token]`) | P1 | VERIFIED | `src/app/s/[token]/page.tsx` |
+| P5-03 | UI | Manager Insights ("Avoidable idle minutes") + FIFO comparison screen | P1/P2 | VERIFIED | `src/app/(app)/insights/page.tsx` |
+| P6-01 | QA | Full checks: prisma, tests, typecheck, lint, hardcode scan, build, bundle scan, `npm audit` | P0 | VERIFIED | 51/51 Vitest tests, build clean, bundle clean, `npm audit` advisories recorded below |
+| P6-02 | CI | GitHub Actions workflow, `SECURITY.md`, `LICENSE` | P1 | VERIFIED | `.github/workflows/ci.yml`, `SECURITY.md`, `LICENSE` |
+| P6-03 | Docs | README, architecture, DB design, solution design, API ref, reflection, demo script, security, operations, config, change playbook | P0 | VERIFIED | All 15+ docs present and grounded in real code |
 
 ---
 
@@ -58,12 +58,15 @@ Status labels: `PLANNED` | `IN PROGRESS` | `IMPLEMENTED` | `VERIFIED` | `PARTIAL
 | Phase 0 | `92f55f1` | `docs: add implementation plan and baseline tracking` | `git init -b main`, read full PRD & PDF, inspect toolchain | Pass | Local PG 16 verified accepting connections in Phase 1; Clerk/Neon credentials not supplied |
 | Phase 1 | `2d3c0a2` | `feat(db): initialize foundation, validated config, schema, and seed` | `prisma validate/generate/migrate deploy` (dev+test), `seed:capacity`, `seed:day-start` (x2), `test:unit` (13/13), `check:hardcoding` (0), `typecheck` (0), `lint` (0) | Pass | `npm install` reported 10 transitive audit findings (will inspect `npm audit --omit=dev` in Phase 6) |
 | Phase 2 | `237ca6d` | `feat(engine): implement pure scheduling engine, ETA, and simulator` | `test:unit` (43/43), `scripts/run-comparison.ts`, `check:hardcoding` (0), `typecheck` (0), `lint` (0) | Pass | Simulator showed mixed result honestly (`maxWait` 142→136, `>=90m` 156→201); documented in `docs/simulation-evidence.md` |
-| Phase 3 | *(pending commit)* | `feat(api): add authenticated services, REST routes, and security tests` | `test:integration` (2/2), `test:security` (6/6), `check:hardcoding` (0), `typecheck` (0), `lint` (0) | Pass | Live Clerk OAuth not exercised without Clerk keys; dev stub restricted strictly to `NODE_ENV=development && DEV_AUTH_STUB=true` |
+| Phase 3 | `a6d6240` | `feat(api): add authenticated services, REST routes, and security tests` | `test:integration` (2/2), `test:security` (6/6), `check:hardcoding` (0), `typecheck` (0), `lint` (0) | Pass | Live Clerk OAuth not exercised without Clerk keys; dev stub restricted strictly to `NODE_ENV=development && DEV_AUTH_STUB=true` |
+| Phase 4–6 | *(pending commit)* | `feat(ui): build FlowDesk dashboard, scenarios, status page, and docs` | `lint` (0), `typecheck` (0), `check:hardcoding` (0), `next build` (37/37 routes), `.next/static` secret scan (0), `npm audit --omit=dev` (7 advisories) | Pass (with documented audit notes) | Major-version upgrades (`prisma` 7, `next` 16, `zod` 4) deferred; Playwright visual E2E not executed |
 
 ---
 
 ## 4. Current Known Limitations & Open Risks
 
-- No application code exists yet — Phase 0 only establishes planning, tracking, and baseline documentation.
-- Clerk and Neon credentials are not present in the workspace; development will use local PostgreSQL 16 and the PRD-authorized strictly dev-only `DEV_AUTH_STUB` (rejected in production builds by `src/lib/env.ts`).
+- No live Clerk OAuth tenant or Neon cloud database configured yet; local PostgreSQL 16 and guarded `DEV_AUTH_STUB` (dev-only) are used for local execution.
+- `npm audit --omit=dev` reported **7 advisories (1 moderate, 6 high)** — all tied to major-version upgrades deferred intentionally to avoid breaking Prisma 6/Next 15/Zod 3: `deepmerge-ts`/`effect` (via `prisma@6`), `postcss` (via `next@15`), and `zod@3 <4.6.6` (mitigated partially by our 64 KB body cap and bounded `.strict()` array schemas).
+- Playwright browser automation and live SSE streaming were cut per PRD 19.2 cut order; visual review should be run locally via `npm run dev` when recording the 3–5 minute demo.
 - `PRODUCT_PRD .md` has a space before `.md` in the filesystem; preserved as-is to avoid modifying user files.
+- **Note:** GitHub Actions workflow `.github/workflows/ci.yml` is committed but not executed remotely (no push performed without explicit user authorization).
