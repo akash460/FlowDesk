@@ -1,7 +1,7 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse, type NextRequest } from "next/server";
 import { getGlobalSecurityHeaders } from "@/lib/security/headers";
-import { isDevAuthStubEnabled } from "@/lib/env";
+import { isDevAuthStubEnabled, isDevelopmentEnv } from "@/lib/env";
 
 const isPublicRoute = createRouteMatcher([
   "/",
@@ -18,7 +18,8 @@ const isPublicRoute = createRouteMatcher([
 ]);
 
 function attachSecurityHeaders(response: NextResponse): NextResponse {
-  for (const header of getGlobalSecurityHeaders()) {
+  const isDev = isDevelopmentEnv();
+  for (const header of getGlobalSecurityHeaders({ isDev })) {
     response.headers.set(header.key, header.value);
   }
   return response;

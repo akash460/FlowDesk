@@ -115,3 +115,7 @@ export function isDevAuthStubEnabled(): boolean {
   const env = getEnv();
   return env.NODE_ENV === "development" && env.DEV_AUTH_STUB;
 }
+
+export function isDevelopmentEnv(): boolean {
+  return process.env.NODE_ENV === "development";
+}

@@ -96,7 +96,13 @@ export default function LoginPage() {
               All permissions are verified against the PostgreSQL StaffUser table on every API request.
             </p>
           </div>
-          {devAccounts ? <Badge tone="amber">Local Dev Stub</Badge> : <Badge tone="blue">Clerk Auth</Badge>}
+          {loading ? (
+            <Badge tone="neutral">Loading...</Badge>
+          ) : devAccounts ? (
+            <Badge tone="amber">Local Dev Stub</Badge>
+          ) : (
+            <Badge tone="blue">Clerk Auth</Badge>
+          )}
         </CardHeader>
         <CardContent>
           {loading ? (

@@ -368,7 +368,7 @@ describe("Security, Permission Matrix & Hardening (PRD 16.3)", () => {
     expect(errJson.error.message).not.toContain("SELECT");
     expect(errJson.error.message).not.toContain("/internal/path");
 
-    // Required security headers present
+    // Required security headers present (production default has NO 'unsafe-eval' and includes HSTS)
     const headers = getGlobalSecurityHeaders();
     const keys = headers.map((h) => h.key);
     expect(keys).toContain("Content-Security-Policy");
@@ -377,6 +377,13 @@ describe("Security, Permission Matrix & Hardening (PRD 16.3)", () => {
     expect(keys).toContain("Referrer-Policy");
     expect(keys).toContain("Permissions-Policy");
     expect(keys).toContain("X-Frame-Options");
+    const prodCsp = headers.find((h) => h.key === "Content-Security-Policy")?.value ?? "";
+    expect(prodCsp).not.toContain("'unsafe-eval'");
+    const devCsp =
+      getGlobalSecurityHeaders({ isDev: true }).find(
+        (h) => h.key === "Content-Security-Policy",
+      )?.value ?? "";
+    expect(devCsp).toContain("'unsafe-eval'");
 
     // Verify vi reference stays clean
     expect(typeof vi.fn).toBe("function");

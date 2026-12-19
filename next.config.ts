@@ -11,10 +11,11 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: false,
   },
   async headers() {
+    const isDev = process.env.NODE_ENV === "development";
     return [
       {
         source: "/(.*)",
-        headers: getGlobalSecurityHeaders(),
+        headers: getGlobalSecurityHeaders({ isDev }),
       },
     ];
   },
