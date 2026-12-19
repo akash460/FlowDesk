@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BarChart3, Play, RefreshCw, Sparkles } from "lucide-react";
+import { BarChart3, Lightbulb, Play, RefreshCw } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -81,10 +81,10 @@ export default function InsightsPage() {
     try {
       setError(null);
       const res = await fetch("/api/insights", { cache: "no-store" });
-      if (!res.ok) throw new Error(await readApiError(res, "Failed to load manager insights."));
+      if (!res.ok) throw new Error(await readApiError(res, "Could not load insights."));
       setData((await res.json()) as InsightsPayload);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load insights.");
+      setError(err instanceof Error ? err.message : "Could not load insights.");
     } finally {
       setLoading(false);
     }
@@ -98,99 +98,117 @@ export default function InsightsPage() {
     setRunningSim(true);
     try {
       const res = await fetch("/api/simulation/comparison", { method: "POST" });
-      if (!res.ok) throw new Error(await readApiError(res, "Simulation run failed."));
+      if (!res.ok) throw new Error(await readApiError(res, "Could not run comparison."));
       const result = (await res.json()) as {
         fifo: ComparisonSummary;
         flowdesk: ComparisonSummary;
       };
       setComparison(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Simulation failed.");
+      setError(err instanceof Error ? err.message : "Could not run comparison.");
     } finally {
       setRunningSim(false);
     }
   };
 
-  if (loading) return <LoadingState label="Computing avoidable idle minutes from EventLog..." />;
+  if (loading) return <LoadingState label="Preparing clinic insights..." />;
   if (error || !data) return <ErrorBanner message={error ?? "Insights unavailable."} onRetry={() => void load()} />;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Manager Insights
+          <h1 className="text-[24px] font-semibold tracking-tight text-slate-900">
+            Insights
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Computed through {formatIstTime(data.clock.operationalNow)} IST from recorded PostgreSQL events.
+          <p className="mt-1 text-[14px] text-slate-500">
+            Summary of today&apos;s flow through {formatIstTime(data.clock.operationalNow)}.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void load()}>
           <RefreshCw className="h-3.5 w-3.5" />
-          Recompute
+          Refresh
         </Button>
       </div>
 
-      {/* Headline Metric */}
-      <Card className="border-blue-200 bg-gradient-to-r from-[#0f172a] to-slate-800 text-white">
+      {/* Airy Calm Headline Card */}
+      <Card className="border-rose-200/70 bg-rose-50/40">
         <CardContent className="p-6">
-          <p className="text-xs font-medium uppercase tracking-wider text-teal-300">
-            Avoidable Idle Minutes (Computed)
+          <p className="text-xs font-semibold uppercase tracking-wide text-rose-700">
+            Free room time while patients waited
           </p>
-          <p className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
-            {data.headline}
+          <p className="tabular-nums mt-2 text-[26px] font-semibold leading-snug tracking-tight text-slate-900">
+            {data.totalAvoidableIdleMinutes} minutes of open capacity could have seen waiting patients.
           </p>
-          <p className="mt-2 text-xs text-slate-300">{data.dataBasis}</p>
+          <p className="mt-2 text-[13px] text-slate-600">
+            Based on today&apos;s recorded clinic activity — helps managers spot whether delays came from late doctors, offline machines, or uncalled queues.
+          </p>
         </CardContent>
       </Card>
 
-      {/* Stacked Root Cause Chart */}
+      {/* Stacked Breakdown Chart */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-wrap">
           <div className="flex items-center gap-2">
             <BarChart3 className="h-4 w-4 text-blue-600" />
-            <CardTitle>Resource Time &amp; Idle Root-Cause Breakdown (minutes)</CardTitle>
+            <CardTitle>How each doctor &amp; room spent time (minutes)</CardTitle>
           </div>
-          <Badge tone="neutral">Stacked per resource</Badge>
         </CardHeader>
         <CardContent>
           <div className="h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={data.breakdowns}
-                margin={{ top: 10, right: 16, left: -8, bottom: 28 }}
+                margin={{ top: 10, right: 16, left: -8, bottom: 32 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="resourceCode" tick={{ fontSize: 10, fill: "#475569" }} angle={-35} textAnchor="end" height={52} />
-                <YAxis tick={{ fontSize: 11, fill: "#475569" }} />
-                <Tooltip contentStyle={{ borderRadius: "10px", fontSize: "12px" }} />
-                <Legend wrapperStyle={{ fontSize: "11px" }} />
-                <Bar dataKey="busyMinutes" name="Busy" stackId="a" fill="#2563eb" />
-                <Bar dataKey="avoidableIdleMinutes" name="Avoidable idle" stackId="a" fill="#e11d48" />
-                <Bar dataKey="downOrDelayedMinutes" name="Down / delayed" stackId="a" fill="#f59e0b" />
-                <Bar dataKey="capabilityMismatchMinutes" name="Capability mismatch" stackId="a" fill="#6366f1" />
-                <Bar dataKey="dependencyBlockedMinutes" name="Dependency blocked" stackId="a" fill="#0d9488" />
-                <Bar dataKey="noDemandMinutes" name="No demand" stackId="a" fill="#cbd5e1" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                <XAxis
+                  dataKey="resourceCode"
+                  tick={{ fontSize: 11, fill: "#475569" }}
+                  angle={-35}
+                  textAnchor="end"
+                  height={56}
+                  axisLine={{ stroke: "#e2e8f0" }}
+                  tickLine={false}
+                />
+                <YAxis tick={{ fontSize: 12, fill: "#475569" }} axisLine={false} tickLine={false} />
+                <Tooltip
+                  contentStyle={{
+                    borderRadius: "12px",
+                    border: "1px solid #e2e8f0",
+                    fontSize: "13px",
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
+                <Bar dataKey="busyMinutes" name="With patient" stackId="a" fill="#3b82f6" />
+                <Bar dataKey="avoidableIdleMinutes" name="Free while patients waited" stackId="a" fill="#fb7185" />
+                <Bar dataKey="downOrDelayedMinutes" name="Away or offline" stackId="a" fill="#fbbf24" />
+                <Bar dataKey="capabilityMismatchMinutes" name="Different service" stackId="a" fill="#a78bfa" />
+                <Bar dataKey="dependencyBlockedMinutes" name="Waiting on earlier test" stackId="a" fill="#2dd4bf" />
+                <Bar dataKey="noDemandMinutes" name="No patients waiting" stackId="a" fill="#e2e8f0" />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </CardContent>
       </Card>
 
-      {/* Rule-Based Suggestions */}
+      {/* Helpful Suggestions */}
       {data.suggestions.length > 0 ? (
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-teal-600" />
-              <CardTitle>Rule-Based Bottleneck Suggestions</CardTitle>
+              <Lightbulb className="h-4 w-4 text-teal-600" />
+              <CardTitle>What to look at next</CardTitle>
             </div>
-            <Badge tone="teal">Deterministic rules · No AI guesses</Badge>
+            <Badge tone="teal">Based on today&apos;s flow</Badge>
           </CardHeader>
           <CardContent>
-            <ul className="space-y-2 text-sm text-slate-700">
+            <ul className="space-y-2.5">
               {data.suggestions.map((s) => (
-                <li key={s} className="rounded-lg border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs">
+                <li
+                  key={s}
+                  className="rounded-xl bg-slate-50 px-4 py-3 text-[13.5px] leading-relaxed text-slate-700"
+                >
                   {s}
                 </li>
               ))}
@@ -199,38 +217,36 @@ export default function InsightsPage() {
         </Card>
       ) : null}
 
-      {/* Service Analytics Table */}
+      {/* Service Table */}
       <Card>
         <CardHeader>
-          <CardTitle>Service Queue Wait &amp; Observed Duration</CardTitle>
+          <CardTitle>Wait times by service</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[640px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-4 py-3">Service</th>
-                  <th className="px-4 py-3">Configured (m)</th>
-                  <th className="px-4 py-3">Observed Mean (m)</th>
-                  <th className="px-4 py-3">Completed</th>
-                  <th className="px-4 py-3">Waiting Now</th>
-                  <th className="px-4 py-3">Mean / Max Wait (m)</th>
+                <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-600">
+                  <th className="px-5 py-3.5">Service</th>
+                  <th className="px-5 py-3.5">Typical time (min)</th>
+                  <th className="px-5 py-3.5">Observed avg (min)</th>
+                  <th className="px-5 py-3.5">Finished</th>
+                  <th className="px-5 py-3.5">Waiting now</th>
+                  <th className="px-5 py-3.5">Avg / Longest wait</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 tabular-nums">
+              <tbody className="divide-y divide-slate-100 text-[13.5px] tabular-nums">
                 {data.serviceMetrics.map((m) => (
                   <tr key={m.code}>
-                    <td className="px-4 py-2.5 font-medium text-slate-900">
-                      {m.name} <span className="font-mono text-[11px] text-slate-400">({m.code})</span>
+                    <td className="px-5 py-3 font-medium text-slate-900">{m.name}</td>
+                    <td className="px-5 py-3 text-slate-600">{m.expectedDurationMinutes}</td>
+                    <td className="px-5 py-3 text-slate-600">
+                      {m.meanActualDurationMinutes ?? "Early data"}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-600">{m.expectedDurationMinutes}</td>
-                    <td className="px-4 py-2.5 text-slate-600">
-                      {m.meanActualDurationMinutes ?? "Limited history"}
-                    </td>
-                    <td className="px-4 py-2.5 text-slate-600">{m.completedCount}</td>
-                    <td className="px-4 py-2.5 font-semibold text-slate-900">{m.waitingCount}</td>
-                    <td className="px-4 py-2.5 text-slate-700">
-                      {m.meanWaitMinutes} / {m.maxWaitMinutes}
+                    <td className="px-5 py-3 text-slate-600">{m.completedCount}</td>
+                    <td className="px-5 py-3 font-semibold text-slate-900">{m.waitingCount}</td>
+                    <td className="px-5 py-3 text-slate-700">
+                      {m.meanWaitMinutes} / {m.maxWaitMinutes} min
                     </td>
                   </tr>
                 ))}
@@ -240,77 +256,72 @@ export default function InsightsPage() {
         </CardContent>
       </Card>
 
-      {/* FIFO vs FlowDesk Comparison (Bonus P2 — DEMO_MODE only) */}
+      {/* First-Come vs FlowDesk Comparison */}
       {demoMode ? (
         <Card>
-          <CardHeader>
+          <CardHeader className="flex-wrap">
             <div>
-              <CardTitle>FIFO vs FlowDesk Simulation Comparison (Bonus)</CardTitle>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Runs the identical 500-patient deterministic fixture through both policies and saves to <code>SimulationRun</code>.
+              <CardTitle>Compare simple first-come queue vs FlowDesk</CardTitle>
+              <p className="mt-0.5 text-[13px] text-slate-500">
+                Runs the same 500-patient sample day through both rules so you can see real trade-offs honestly.
               </p>
             </div>
             <Button size="sm" disabled={runningSim} onClick={() => void handleRunComparison()}>
               <Play className="h-3.5 w-3.5" />
-              {runningSim ? "Running simulation..." : "Run Comparison"}
+              {runningSim ? "Running..." : "Run comparison"}
             </Button>
           </CardHeader>
           <CardContent>
             {!comparison ? (
-              <p className="text-xs text-slate-500">
-                Click &ldquo;Run Comparison&rdquo; to execute the live pure-engine simulation and report actual results (including any trade-offs).
+              <p className="text-[13.5px] text-slate-500">
+                Click &ldquo;Run comparison&rdquo; to compare average wait, longest wait, and patients waiting over 90 minutes.
               </p>
             ) : (
               <div className="space-y-3">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[520px] border-collapse text-left text-xs tabular-nums">
+                  <table className="w-full min-w-[520px] border-collapse text-left text-[13.5px] tabular-nums">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
-                        <th className="px-4 py-2.5">Metric</th>
-                        <th className="px-4 py-2.5">Operational FIFO</th>
-                        <th className="px-4 py-2.5">FlowDesk</th>
+                      <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-600">
+                        <th className="px-5 py-3">Measure</th>
+                        <th className="px-5 py-3">First-come (FIFO)</th>
+                        <th className="px-5 py-3">FlowDesk</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       <tr>
-                        <td className="px-4 py-2">Completed / Total tasks</td>
-                        <td className="px-4 py-2">{comparison.fifo.completedTasks} / {comparison.fifo.totalTasks}</td>
-                        <td className="px-4 py-2">{comparison.flowdesk.completedTasks} / {comparison.flowdesk.totalTasks}</td>
+                        <td className="px-5 py-2.5">Services completed</td>
+                        <td className="px-5 py-2.5">{comparison.fifo.completedTasks} / {comparison.fifo.totalTasks}</td>
+                        <td className="px-5 py-2.5">{comparison.flowdesk.completedTasks} / {comparison.flowdesk.totalTasks}</td>
                       </tr>
                       <tr>
-                        <td className="px-4 py-2">Mean wait (min)</td>
-                        <td className="px-4 py-2">{comparison.fifo.meanWaitMinutes}</td>
-                        <td className="px-4 py-2">{comparison.flowdesk.meanWaitMinutes}</td>
+                        <td className="px-5 py-2.5">Average wait</td>
+                        <td className="px-5 py-2.5">{comparison.fifo.meanWaitMinutes} min</td>
+                        <td className="px-5 py-2.5">{comparison.flowdesk.meanWaitMinutes} min</td>
                       </tr>
                       <tr>
-                        <td className="px-4 py-2">Median wait (min)</td>
-                        <td className="px-4 py-2">{comparison.fifo.medianWaitMinutes}</td>
-                        <td className="px-4 py-2">{comparison.flowdesk.medianWaitMinutes}</td>
+                        <td className="px-5 py-2.5">Typical (median) wait</td>
+                        <td className="px-5 py-2.5">{comparison.fifo.medianWaitMinutes} min</td>
+                        <td className="px-5 py-2.5">{comparison.flowdesk.medianWaitMinutes} min</td>
                       </tr>
                       <tr>
-                        <td className="px-4 py-2">90th percentile wait (min)</td>
-                        <td className="px-4 py-2">{comparison.fifo.p90WaitMinutes}</td>
-                        <td className="px-4 py-2">{comparison.flowdesk.p90WaitMinutes}</td>
+                        <td className="px-5 py-2.5 font-medium">Longest wait</td>
+                        <td className="px-5 py-2.5 font-semibold">{comparison.fifo.maxWaitMinutes} min</td>
+                        <td className="px-5 py-2.5 font-semibold text-emerald-700">{comparison.flowdesk.maxWaitMinutes} min</td>
                       </tr>
                       <tr>
-                        <td className="px-4 py-2 font-medium">Maximum wait (min)</td>
-                        <td className="px-4 py-2 font-semibold">{comparison.fifo.maxWaitMinutes}</td>
-                        <td className="px-4 py-2 font-semibold">{comparison.flowdesk.maxWaitMinutes}</td>
+                        <td className="px-5 py-2.5 font-medium">Waits over 90 min</td>
+                        <td className="px-5 py-2.5 font-semibold">{comparison.fifo.prolongedWaitCount}</td>
+                        <td className="px-5 py-2.5 font-semibold text-amber-700">{comparison.flowdesk.prolongedWaitCount}</td>
                       </tr>
                       <tr>
-                        <td className="px-4 py-2 font-medium">Prolonged waits (≥90 min)</td>
-                        <td className="px-4 py-2 font-semibold">{comparison.fifo.prolongedWaitCount}</td>
-                        <td className="px-4 py-2 font-semibold">{comparison.flowdesk.prolongedWaitCount}</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2">Resource utilisation (%)</td>
-                        <td className="px-4 py-2">{comparison.fifo.utilizationPercent}%</td>
-                        <td className="px-4 py-2">{comparison.flowdesk.utilizationPercent}%</td>
+                        <td className="px-5 py-2.5">Room usage</td>
+                        <td className="px-5 py-2.5">{comparison.fifo.utilizationPercent}%</td>
+                        <td className="px-5 py-2.5">{comparison.flowdesk.utilizationPercent}%</td>
                       </tr>
                     </tbody>
                   </table>
                 </div>
-                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                <p className="rounded-xl bg-amber-50/80 px-4 py-2.5 text-xs text-amber-900">
                   {comparison.flowdesk.disclaimer}
                 </p>
               </div>

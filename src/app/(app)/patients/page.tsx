@@ -90,7 +90,7 @@ export default function PatientsPage() {
         fetch(`/api/patients?${params.toString()}`, { cache: "no-store" }),
         fetch("/api/test-types", { cache: "no-store" }),
       ]);
-      if (!patRes.ok) throw new Error(await readApiError(patRes, "Failed to load patients."));
+      if (!patRes.ok) throw new Error(await readApiError(patRes, "Could not load patients."));
       const patJson = (await patRes.json()) as {
         items: PatientItem[];
         pagination: { total: number };
@@ -102,7 +102,7 @@ export default function PatientsPage() {
         setTestTypes(ttJson.items);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load patients.");
+      setError(err instanceof Error ? err.message : "Could not load patients.");
     } finally {
       setLoading(false);
     }
@@ -123,12 +123,12 @@ export default function PatientsPage() {
       }),
     });
     if (!res.ok) {
-      setToast({ kind: "error", message: await readApiError(res, "Failed to create patient.") });
+      setToast({ kind: "error", message: await readApiError(res, "Could not add patient.") });
       return;
     }
     setCreatePatientOpen(false);
     setNewPatientName("");
-    setToast({ kind: "success", message: "Fictional patient registered." });
+    setToast({ kind: "success", message: "Patient added." });
     await load();
   };
 
@@ -165,11 +165,11 @@ export default function PatientsPage() {
       }),
     });
     if (!res.ok) {
-      setToast({ kind: "error", message: await readApiError(res, "Failed to create visit.") });
+      setToast({ kind: "error", message: await readApiError(res, "Could not create visit.") });
       return;
     }
     setVisitPatient(null);
-    setToast({ kind: "success", message: "Visit and multi-test steps created." });
+    setToast({ kind: "success", message: "Visit created and added to the clinic list." });
     await load();
   };
 
@@ -183,7 +183,7 @@ export default function PatientsPage() {
       setToast({ kind: "error", message: await readApiError(res, "Check-in failed.") });
       return;
     }
-    setToast({ kind: "success", message: "Patient checked in; eligible steps marked READY." });
+    setToast({ kind: "success", message: "Patient checked in and ready for their first test." });
     await load();
   };
 
@@ -192,7 +192,7 @@ export default function PatientsPage() {
       method: "POST",
     });
     if (!res.ok) {
-      setToast({ kind: "error", message: await readApiError(res, "Could not generate link.") });
+      setToast({ kind: "error", message: await readApiError(res, "Could not create status link.") });
       return;
     }
     const data = (await res.json()) as {
@@ -210,27 +210,27 @@ export default function PatientsPage() {
       method: "DELETE",
     });
     if (!res.ok) {
-      setToast({ kind: "error", message: await readApiError(res, "Could not revoke link.") });
+      setToast({ kind: "error", message: await readApiError(res, "Could not remove link.") });
       return;
     }
-    setToast({ kind: "success", message: "Status link revoked (old link now returns 404)." });
+    setToast({ kind: "success", message: "Patient link turned off." });
     await load();
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Patients &amp; Visits
+          <h1 className="text-[24px] font-semibold tracking-tight text-slate-900">
+            Patients
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {total} fictional patient records · {testTypes.length} active diagnostic services.
+          <p className="mt-1 text-[14px] text-slate-500">
+            {total} sample patients · {testTypes.length} tests &amp; consultation services available.
           </p>
         </div>
         <Button onClick={() => setCreatePatientOpen(true)}>
           <UserPlus className="h-4 w-4" />
-          New Fictional Patient
+          New patient
         </Button>
       </div>
 
@@ -239,25 +239,26 @@ export default function PatientsPage() {
       ) : null}
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-wrap">
           <div className="relative w-full max-w-sm">
             <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-slate-400" />
             <input
               type="search"
+              aria-label="Search patients"
               value={search}
               onChange={(e) => {
                 setPage(1);
                 setSearch(e.target.value);
               }}
-              placeholder="Search by code (PT-...) or fictional name..."
-              className="h-9 w-full rounded-lg border border-slate-200 bg-white pr-3 pl-9 text-sm text-slate-900"
+              placeholder="Search by name or patient code..."
+              className="h-9 w-full rounded-lg border border-slate-200 bg-white pr-3 pl-9 text-[13.5px] text-slate-900"
             />
           </div>
-          <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="flex items-center gap-2 text-[13px] text-slate-600">
             <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
               Previous
             </Button>
-            <span className="tabular-nums">Page {page}</span>
+            <span className="tabular-nums px-1">Page {page}</span>
             <Button
               variant="outline"
               size="sm"
@@ -270,61 +271,65 @@ export default function PatientsPage() {
         </CardHeader>
         <CardContent className="p-0">
           {loading ? (
-            <LoadingState />
+            <LoadingState label="Loading patients..." />
           ) : error ? (
-            <div className="p-5">
+            <div className="p-6">
               <ErrorBanner message={error} onRetry={() => void load()} />
             </div>
           ) : items.length === 0 ? (
-            <div className="p-5">
-              <EmptyState title="No patients found" description="Try another search query or register a fictional patient." />
+            <div className="p-6">
+              <EmptyState
+                title="No matching patients"
+                description="Try a different search word or register a new patient."
+              />
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[820px] border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                    <th className="px-4 py-3">Patient</th>
-                    <th className="px-4 py-3">Latest Visit</th>
-                    <th className="px-4 py-3">Service Steps &amp; Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                  <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-600">
+                    <th className="px-5 py-3.5">Patient</th>
+                    <th className="px-5 py-3.5">Latest visit</th>
+                    <th className="px-5 py-3.5">Tests &amp; progress</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 text-[13.5px]">
                   {items.map((pat) => {
                     const v = pat.visits[0] ?? null;
+                    const hasActiveToken = Boolean(v?.statusTokens && v.statusTokens.length > 0);
                     return (
                       <tr key={pat.id} className="hover:bg-slate-50/60">
-                        <td className="px-4 py-3">
+                        <td className="whitespace-nowrap px-5 py-3.5">
                           <p className="font-semibold text-slate-900">{pat.displayName}</p>
-                          <p className="font-mono text-[11px] text-slate-500">
+                          <p className="text-xs text-slate-500">
                             {pat.publicCode} · {pat.phone ?? "No phone"}
                           </p>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="whitespace-nowrap px-5 py-3.5">
                           {v ? (
                             <div>
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-mono font-medium text-slate-800">{v.publicRef}</span>
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono font-medium text-slate-900">{v.publicRef}</span>
                                 <Badge tone={v.type === "APPOINTMENT" ? "indigo" : "neutral"}>
-                                  {v.type}
+                                  {v.type === "APPOINTMENT" ? "Appointment" : "Walk-in"}
                                 </Badge>
                               </div>
-                              <p className="mt-0.5 text-[11px] text-slate-500">
-                                {v.status} · {v.checkedInAt ? `In ${formatIstTime(v.checkedInAt)}` : "Not checked in"}
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                {v.checkedInAt ? `Checked in at ${formatIstTime(v.checkedInAt)}` : "Not checked in yet"}
                               </p>
                             </div>
                           ) : (
-                            <span className="text-slate-400">No visits</span>
+                            <span className="text-slate-400">No visits yet</span>
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-5 py-3.5">
                           {v ? (
                             <div className="flex flex-wrap gap-1.5">
                               {v.steps.map((s) => (
                                 <div
                                   key={s.id}
-                                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5"
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1 text-xs"
                                 >
                                   <span className="font-medium text-slate-700">{s.testType.code}</span>
                                   <StepStatusBadge status={s.status} />
@@ -335,37 +340,37 @@ export default function PatientsPage() {
                             "—"
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-5 py-3.5 text-right">
                           <div className="inline-flex flex-wrap justify-end gap-1.5">
                             <Button size="sm" variant="outline" onClick={() => setVisitPatient(pat)}>
-                              <Plus className="h-3 w-3" />
-                              Add Visit
+                              <Plus className="h-3.5 w-3.5" />
+                              New visit
                             </Button>
                             {v && v.status === "REGISTERED" ? (
                               <Button size="sm" variant="teal" onClick={() => void handleCheckIn(v.id)}>
-                                <CheckCircle2 className="h-3 w-3" />
-                                Check In
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Check in
                               </Button>
                             ) : null}
                             {v ? (
                               <>
                                 <Button size="sm" variant="outline" onClick={() => void handleIssueToken(v.id)}>
-                                  <Link2 className="h-3 w-3" />
-                                  Status Link
+                                  <Link2 className="h-3.5 w-3.5" />
+                                  Share link
                                 </Button>
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  disabled={!v.statusTokens || v.statusTokens.length === 0}
-                                  aria-label="Revoke active status link"
+                                  disabled={!hasActiveToken}
+                                  aria-label="Turn off patient status link"
                                   title={
-                                    v.statusTokens && v.statusTokens.length > 0
-                                      ? "Revoke active status link"
-                                      : "No active status link to revoke"
+                                    hasActiveToken
+                                      ? "Turn off active patient link"
+                                      : "No active link yet"
                                   }
                                   onClick={() => void handleRevokeToken(v.id)}
                                 >
-                                  <Trash2 className="h-3 w-3 text-rose-500" />
+                                  <Trash2 className="h-4 w-4 text-rose-500" />
                                 </Button>
                               </>
                             ) : null}
@@ -381,41 +386,41 @@ export default function PatientsPage() {
         </CardContent>
       </Card>
 
-      {/* New Fictional Patient Modal */}
+      {/* New Patient Modal */}
       <Modal
         open={createPatientOpen}
-        title="Register Fictional Patient"
-        description="Use fictional details only — no real patient information."
+        title="Add a new patient"
+        description="Use sample fictional names only — never enter real patient details."
         onClose={() => setCreatePatientOpen(false)}
       >
         <div className="space-y-4">
           <div>
-            <label htmlFor="pat-name" className="block text-xs font-medium text-slate-700">
-              Display name (fictional)
+            <label htmlFor="pat-name" className="block text-[13px] font-medium text-slate-700">
+              Full name (sample)
             </label>
             <input
               id="pat-name"
               value={newPatientName}
               onChange={(e) => setNewPatientName(e.target.value)}
-              placeholder="e.g., Aarav Demo"
-              className="mt-1.5 h-9 w-full rounded-lg border border-slate-200 px-3 text-sm"
+              placeholder="e.g., Aarav Sharma"
+              className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 px-3 text-sm"
             />
           </div>
           <div>
-            <label htmlFor="pat-phone" className="block text-xs font-medium text-slate-700">
-              Fake phone reference
+            <label htmlFor="pat-phone" className="block text-[13px] font-medium text-slate-700">
+              Sample phone number
             </label>
             <input
               id="pat-phone"
               value={newPatientPhone}
               onChange={(e) => setNewPatientPhone(e.target.value)}
-              className="mt-1.5 h-9 w-full rounded-lg border border-slate-200 px-3 text-sm"
+              className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 px-3 text-sm"
             />
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setCreatePatientOpen(false)}>Cancel</Button>
             <Button disabled={newPatientName.trim().length < 2} onClick={() => void handleCreatePatient()}>
-              Save Patient
+              Save patient
             </Button>
           </div>
         </div>
@@ -424,33 +429,33 @@ export default function PatientsPage() {
       {/* New Visit Modal */}
       <Modal
         open={visitPatient !== null}
-        title={`Create Visit — ${visitPatient?.displayName ?? ""}`}
-        description="Choose a single service or a multi-test dependency bundle."
+        title={`New visit for ${visitPatient?.displayName ?? ""}`}
+        description="Pick a visit type and the tests needed today."
         onClose={() => setVisitPatient(null)}
       >
         <div className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-slate-700">Visit type</label>
+            <label className="block text-[13px] font-medium text-slate-700">Visit type</label>
             <div className="mt-1.5 flex gap-2">
               {(["WALK_IN", "APPOINTMENT"] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => setVisitType(t)}
-                  className={`flex-1 rounded-lg border px-3 py-2 text-xs font-medium cursor-pointer ${
+                  className={`flex-1 rounded-xl border px-3 py-2.5 text-[13px] font-medium cursor-pointer ${
                     visitType === t
                       ? "border-blue-500 bg-blue-50 text-blue-700"
                       : "border-slate-200 bg-white text-slate-700"
                   }`}
                 >
-                  {t === "WALK_IN" ? "Walk-in" : "Appointment (+30m)"}
+                  {t === "WALK_IN" ? "Walk-in" : "Appointment (in 30 min)"}
                 </button>
               ))}
             </div>
           </div>
           <div>
-            <label htmlFor="bundle-select" className="block text-xs font-medium text-slate-700">
-              Service bundle
+            <label htmlFor="bundle-select" className="block text-[13px] font-medium text-slate-700">
+              Services needed
             </label>
             <select
               id="bundle-select"
@@ -458,24 +463,25 @@ export default function PatientsPage() {
               onChange={(e) =>
                 setSelectedBundle(e.target.value as "CBC_ONLY" | "MULTI_DEP" | "CARDIO")
               }
-              className="mt-1.5 h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm"
+              className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"
             >
-              <option value="MULTI_DEP">CBC + Ultrasound → Doctor Consultation (blocked dependency)</option>
-              <option value="CARDIO">ECG → Doctor Consultation</option>
-              <option value="CBC_ONLY">Complete Blood Count only</option>
+              <option value="MULTI_DEP">Blood test + Ultrasound, then Doctor consultation</option>
+              <option value="CARDIO">ECG, then Doctor consultation</option>
+              <option value="CBC_ONLY">Blood test (CBC) only</option>
             </select>
           </div>
-          <label className="inline-flex items-center gap-2 text-xs text-slate-700">
+          <label className="inline-flex items-center gap-2 text-[13px] text-slate-700">
             <input
               type="checkbox"
               checked={checkInNow}
               onChange={(e) => setCheckInNow(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300"
             />
-            Check patient in immediately (unlocks eligible steps)
+            Check patient in right away
           </label>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setVisitPatient(null)}>Cancel</Button>
-            <Button onClick={() => void handleCreateVisit()}>Create Visit</Button>
+            <Button onClick={() => void handleCreateVisit()}>Create visit</Button>
           </div>
         </div>
       </Modal>
@@ -483,19 +489,20 @@ export default function PatientsPage() {
       {/* Public Status Link Modal */}
       <Modal
         open={tokenModal !== null}
-        title="Patient Live Status Link (Shown Once)"
-        description="Raw token is hashed with HMAC-SHA256 in PostgreSQL and never stored in plaintext. Regenerating revokes the previous link."
+        title="Private patient tracking link"
+        description="Share this link with the patient so they can check wait estimates on their phone without showing personal details."
         onClose={() => setTokenModal(null)}
       >
         {tokenModal ? (
           <div className="space-y-4">
-            <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs text-teal-900">
-              <p className="font-semibold">Public Reference: {tokenModal.publicRef}</p>
-              <p className="mt-1">
-                Expires (wall-clock): {formatIstTime(tokenModal.expiresAt)} IST — immune to simulated clock advances.
+            <div className="rounded-xl bg-teal-50 p-3.5 text-[13px] text-teal-900">
+              <p className="font-semibold">Reference: {tokenModal.publicRef}</p>
+              <p className="mt-0.5 text-teal-800">
+                Link expires automatically at {formatIstTime(tokenModal.expiresAt)}.
+                Creating a new link turns off the old one.
               </p>
             </div>
-            <div className="break-all rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-800">
+            <div className="break-all rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-800">
               {tokenModal.statusUrl}
             </div>
             <div className="flex flex-wrap justify-end gap-2">
@@ -503,11 +510,11 @@ export default function PatientsPage() {
                 variant="outline"
                 onClick={() => void navigator.clipboard?.writeText(tokenModal.statusUrl)}
               >
-                Copy URL
+                Copy link
               </Button>
               <Link href={`/s/${tokenModal.token}`} target="_blank">
                 <Button variant="teal">
-                  Preview Patient Page
+                  Open patient view
                   <ExternalLink className="h-3.5 w-3.5" />
                 </Button>
               </Link>

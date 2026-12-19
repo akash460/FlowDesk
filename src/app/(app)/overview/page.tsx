@@ -23,7 +23,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, ErrorBanner, LoadingState } from "@/components/ui/states";
-import { formatIstTime, readApiError } from "@/lib/format";
+import {
+  formatEventLabel,
+  formatFriendlyDay,
+  formatIstTime,
+  readApiError,
+} from "@/lib/format";
 
 interface OverviewData {
   clock: {
@@ -80,10 +85,10 @@ export default function OverviewPage() {
     try {
       setError(null);
       const res = await fetch("/api/overview", { cache: "no-store" });
-      if (!res.ok) throw new Error(await readApiError(res, "Failed to load overview."));
+      if (!res.ok) throw new Error(await readApiError(res, "Could not load today's overview."));
       setData((await res.json()) as OverviewData);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load overview.");
+      setError(err instanceof Error ? err.message : "Could not load today's overview.");
     } finally {
       setLoading(false);
     }
@@ -95,9 +100,9 @@ export default function OverviewPage() {
     return () => window.clearInterval(timer);
   }, [load]);
 
-  if (loading) return <LoadingState label="Loading live operations overview..." />;
+  if (loading) return <LoadingState label="Loading today's clinic summary..." />;
   if (error || !data) {
-    return <ErrorBanner message={error ?? "No overview data available."} onRetry={() => void load()} />;
+    return <ErrorBanner message={error ?? "Overview is unavailable right now."} onRetry={() => void load()} />;
   }
 
   const k = data.kpis;
@@ -106,19 +111,19 @@ export default function OverviewPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-              Operations Overview
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-[24px] font-semibold tracking-tight text-slate-900">
+              Today&apos;s Overview
             </h1>
             {data.clock.mode === "DEMO" ? (
-              <Badge tone="amber">SIMULATED · {formatIstTime(data.clock.operationalNow)}</Badge>
+              <Badge tone="amber">Demo clock · {formatIstTime(data.clock.operationalNow)}</Badge>
             ) : null}
           </div>
-          <p className="mt-1 text-sm text-slate-500">
-            Live metrics computed from stored PostgreSQL records ({data.clock.dayKey} IST).
+          <p className="mt-1 text-[14px] text-slate-500">
+            {formatFriendlyDay(data.clock.dayKey)} · A quick view of patients, waiting times, and free rooms.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <Button variant="outline" size="sm" onClick={() => void load()}>
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
@@ -132,27 +137,27 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      {/* KPI Grid */}
+      {/* KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           {
-            label: "Visits today",
+            label: "Total visits today",
             value: k.visitsToday,
-            sub: `${k.completed} completed · ${k.cancelledVisits} cancelled`,
+            sub: `${k.completed} finished · ${k.cancelledVisits} cancelled`,
             icon: Users,
             accent: "text-blue-600 bg-blue-50",
           },
           {
-            label: "Waiting & ready",
+            label: "Ready to be called",
             value: k.waitingReady,
-            sub: `${k.blocked} blocked on prerequisites`,
+            sub: `${k.blocked} waiting on earlier tests`,
             icon: Clock,
             accent: "text-teal-700 bg-teal-50",
           },
           {
-            label: "Avg eligible wait",
-            value: `${k.avgCurrentWaitMinutes}m`,
-            sub: `Longest eligible wait: ${k.longestCurrentWaitMinutes}m`,
+            label: "Average wait",
+            value: `${k.avgCurrentWaitMinutes} min`,
+            sub: `Longest current wait: ${k.longestCurrentWaitMinutes} min`,
             icon: AlertTriangle,
             accent:
               k.longestCurrentWaitMinutes >= 90
@@ -160,9 +165,12 @@ export default function OverviewPage() {
                 : "text-amber-700 bg-amber-50",
           },
           {
-            label: "Doctors & stations ready",
+            label: "Doctors & rooms free",
             value: `${k.doctorsAvailable}/${k.doctorsTotal} · ${k.stationsAvailable}/${k.stationsTotal}`,
-            sub: `${k.openDisruptionsCount} open disruption(s) · ${k.urgentActive} urgent`,
+            sub:
+              k.openDisruptionsCount > 0
+                ? `${k.openDisruptionsCount} delayed or offline`
+                : "Everything running normally",
             icon: Stethoscope,
             accent: "text-indigo-600 bg-indigo-50",
           },
@@ -171,80 +179,81 @@ export default function OverviewPage() {
           return (
             <Card key={card.label}>
               <CardContent className="p-5">
-                <div className="flex items-start justify-between">
-                  <p className="text-xs font-medium text-slate-500">{card.label}</p>
-                  <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${card.accent}`}>
-                    <Icon className="h-4 w-4" />
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-[13px] font-medium text-slate-600">{card.label}</p>
+                  <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${card.accent}`}>
+                    <Icon className="h-[18px] w-[18px]" />
                   </div>
                 </div>
-                <p className="tabular-nums mt-2 text-2xl font-semibold tracking-tight text-slate-900">
+                <p className="tabular-nums mt-2.5 text-[28px] font-semibold leading-tight tracking-tight text-slate-900">
                   {card.value}
                 </p>
-                <p className="mt-1 text-xs text-slate-500">{card.sub}</p>
+                <p className="mt-1.5 text-[12.5px] text-slate-500">{card.sub}</p>
               </CardContent>
             </Card>
           );
         })}
       </div>
 
-      {/* Disruption Strip */}
+      {/* Disruption Notice */}
       {data.openDisruptions.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50/80 px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50/70 px-5 py-4">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
             <div>
-              <p className="text-sm font-semibold text-rose-900">
-                {data.openDisruptions.length} active resource disruption(s)
+              <p className="text-[14px] font-semibold text-amber-950">
+                {data.openDisruptions.length} doctor or room temporarily unavailable
               </p>
-              <p className="mt-0.5 text-xs text-rose-700">
+              <p className="mt-0.5 text-[13px] text-amber-800">
                 {data.openDisruptions
                   .map(
                     (d) =>
-                      `${d.name} (${d.status}${d.until ? ` until ${formatIstTime(d.until)}` : ""})`,
+                      `${d.name} (${d.status === "DOWN" ? "Offline" : "Delayed"}${d.until ? ` until ${formatIstTime(d.until)}` : ""})`,
                   )
                   .join(" · ")}
               </p>
             </div>
           </div>
           <Link href="/resources">
-            <Button variant="dangerOutline" size="sm">
-              Review rerouting
+            <Button variant="outline" size="sm">
+              Move waiting patients
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           </Link>
         </div>
       ) : null}
 
-      {/* Main Analytics + Activity */}
+      {/* Chart + Recent Activity */}
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-7">
           <CardHeader>
-            <CardTitle>Ready Queue Count by Service Type</CardTitle>
-            <Link href="/insights" className="text-xs font-medium text-blue-600 hover:underline">
-              Manager insights →
+            <CardTitle>Patients waiting by service</CardTitle>
+            <Link href="/insights" className="text-[13px] font-medium text-blue-600 hover:underline">
+              See full insights →
             </Link>
           </CardHeader>
           <CardContent>
             {data.queueByTest.length === 0 ? (
               <EmptyState
-                title="No ready tasks waiting"
-                description="All checked-in eligible tasks are either active, blocked on prerequisites, or completed."
+                title="No one is waiting right now"
+                description="All checked-in patients are currently with staff, waiting for earlier tests, or finished."
               />
             ) : (
               <div className="h-72 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.queueByTest} margin={{ top: 10, right: 16, left: -12, bottom: 20 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                    <XAxis dataKey="code" tick={{ fontSize: 11, fill: "#475569" }} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#475569" }} />
+                  <BarChart data={data.queueByTest} margin={{ top: 8, right: 12, left: -12, bottom: 20 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                    <XAxis dataKey="code" tick={{ fontSize: 12, fill: "#475569" }} axisLine={{ stroke: "#e2e8f0" }} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#475569" }} axisLine={false} tickLine={false} />
                     <Tooltip
                       contentStyle={{
-                        borderRadius: "10px",
+                        borderRadius: "12px",
                         border: "1px solid #e2e8f0",
-                        fontSize: "12px",
+                        fontSize: "13px",
+                        boxShadow: "0 4px 12px rgba(15,23,42,0.06)",
                       }}
                     />
-                    <Bar dataKey="count" name="Waiting tasks" fill="#2563eb" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="count" name="Waiting patients" fill="#3b82f6" radius={[6, 6, 0, 0]} maxBarSize={44} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -254,30 +263,34 @@ export default function OverviewPage() {
 
         <Card className="lg:col-span-5">
           <CardHeader>
-            <CardTitle>Recent Operational Events</CardTitle>
-            <Link href="/activity" className="text-xs font-medium text-blue-600 hover:underline">
-              Full log →
+            <CardTitle>Latest activity</CardTitle>
+            <Link href="/activity" className="text-[13px] font-medium text-blue-600 hover:underline">
+              View all →
             </Link>
           </CardHeader>
           <CardContent className="p-0">
             {data.recentEvents.length === 0 ? (
-              <div className="p-5">
-                <EmptyState title="No events yet" description="Actions taken in FlowDesk appear here with dual timestamps." />
+              <div className="p-6">
+                <EmptyState
+                  title="Nothing logged yet"
+                  description="Calls, check-ins, and updates will appear here automatically."
+                />
               </div>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {data.recentEvents.slice(0, 7).map((ev) => (
-                  <li key={ev.id} className="px-5 py-3">
+                {data.recentEvents.slice(0, 6).map((ev) => (
+                  <li key={ev.id} className="px-6 py-3.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-slate-800">
-                        {ev.eventType.replaceAll("_", " ")}
+                      <span className="text-[13.5px] font-medium text-slate-900">
+                        {formatEventLabel(ev.eventType)}
                       </span>
-                      <span className="tabular-nums text-[11px] text-slate-400">
+                      <span className="tabular-nums shrink-0 text-xs text-slate-500">
                         {formatIstTime(ev.occurredAt)}
                       </span>
                     </div>
-                    <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">
-                      {ev.reason ?? ev.entityType} · {ev.actorName}
+                    <p className="mt-0.5 line-clamp-1 text-[12.5px] text-slate-500">
+                      {ev.actorName.split(" (")[0]}
+                      {ev.reason ? ` · ${ev.reason}` : ""}
                     </p>
                   </li>
                 ))}

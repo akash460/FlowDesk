@@ -7,34 +7,43 @@ import type {
 } from "./types";
 
 const TIER_LABELS: Record<PriorityTier, string> = {
-  0: "Tier 0 — Staff-designated urgent",
-  1: "Tier 1 — Prolonged wait escalation",
-  2: "Tier 2 — Standard priority score",
+  0: "Urgent (approved by staff)",
+  1: "Long wait priority (90+ min)",
+  2: "Standard queue",
 };
 
 const INELIGIBLE_LABELS: Record<IneligibilityReason, string> = {
-  VISIT_NOT_ACTIVE: "visit not checked in or already closed",
+  VISIT_NOT_ACTIVE: "visit not checked in yet",
   PATIENT_NOT_PRESENT: "patient not marked present",
-  PATIENT_BUSY_ELSEWHERE: "patient currently called or in another service",
-  TASK_NOT_STARTABLE: "task already active or closed",
-  DEPENDENCY_PENDING: "prerequisite test incomplete",
-  RESOURCE_INCOMPATIBLE: "resource does not support requested service",
-  RESOURCE_OFF_SHIFT: "resource is off shift",
-  RESOURCE_ON_BREAK: "resource is on planned break",
-  RESOURCE_DELAYED: "doctor is delayed",
-  RESOURCE_DOWN: "station is offline/outage",
-  RESOURCE_BUSY: "resource is busy with another patient",
-  RESOURCE_RESERVED_CALLED: "resource is reserved for a called patient",
-  APPOINTMENT_TOO_EARLY: "appointment outside early arrival window",
-  CONFLICTING_ACTIVE_ASSIGNMENT: "task assigned to a different active resource",
+  PATIENT_BUSY_ELSEWHERE: "patient is currently in another test or room",
+  TASK_NOT_STARTABLE: "already called or completed",
+  DEPENDENCY_PENDING: "waiting for an earlier test to finish",
+  RESOURCE_INCOMPATIBLE: "this room does not handle this service",
+  RESOURCE_OFF_SHIFT: "outside scheduled hours",
+  RESOURCE_ON_BREAK: "on a scheduled break",
+  RESOURCE_DELAYED: "doctor is running late",
+  RESOURCE_DOWN: "room is temporarily offline",
+  RESOURCE_BUSY: "currently seeing another patient",
+  RESOURCE_RESERVED_CALLED: "reserved for a called patient",
+  APPOINTMENT_TOO_EARLY: "appointment time has not opened yet",
+  CONFLICTING_ACTIVE_ASSIGNMENT: "assigned to another room",
 };
+
+const RESOURCE_LEVEL_BLOCKERS: ReadonlyArray<IneligibilityReason> = [
+  "RESOURCE_RESERVED_CALLED",
+  "RESOURCE_BUSY",
+  "RESOURCE_DOWN",
+  "RESOURCE_DELAYED",
+  "RESOURCE_ON_BREAK",
+  "RESOURCE_OFF_SHIFT",
+];
 
 function describeCandidateComparison(
   winner: RankedCandidate,
   runnerUp: RankedCandidate,
 ): string {
   if (winner.tier < runnerUp.tier) {
-    return `${winner.patientPublicCode} (${TIER_LABELS[winner.tier]}) outranked ${runnerUp.patientPublicCode} (${TIER_LABELS[runnerUp.tier]}).`;
+    return `${winner.patientPublicCode} (${TIER_LABELS[winner.tier]}) comes before ${runnerUp.patientPublicCode} (${TIER_LABELS[runnerUp.tier]}).`;
   }
 
   const winnerScore =
@@ -47,32 +56,25 @@ function describeCandidateComparison(
       : runnerUp.score.effectiveWaitMinutes;
 
   if (winnerScore > runnerScore) {
-    const label = winner.tier === 2 ? "score" : "effective wait";
-    return `${winner.patientPublicCode} had a higher ${label} (${winnerScore.toFixed(1)} min) than ${runnerUp.patientPublicCode} (${runnerScore.toFixed(1)} min).`;
+    if (winner.tier === 2 && winner.score.appointmentBonusMinutes > 0 && runnerUp.score.appointmentBonusMinutes === 0) {
+      return `${winner.patientPublicCode} has an on-time appointment (+${winner.score.appointmentBonusMinutes} min priority) ahead of ${runnerUp.patientPublicCode}.`;
+    }
+    return `${winner.patientPublicCode} has waited longer in priority order (${Math.round(winnerScore)} min) than ${runnerUp.patientPublicCode} (${Math.round(runnerScore)} min).`;
   }
 
   if (winner.checkedInAtMs < runnerUp.checkedInAtMs) {
-    return `Tied on score (${winnerScore.toFixed(1)} min); ${winner.patientPublicCode} checked in earlier than ${runnerUp.patientPublicCode}.`;
+    return `Both are tied on priority; ${winner.patientPublicCode} checked in earlier than ${runnerUp.patientPublicCode}.`;
   }
 
   if (
     (winner.appointmentAtMs ?? Number.POSITIVE_INFINITY) <
     (runnerUp.appointmentAtMs ?? Number.POSITIVE_INFINITY)
   ) {
-    return `Tied on score and check-in; ${winner.patientPublicCode} had an earlier appointment slot than ${runnerUp.patientPublicCode}.`;
+    return `Both checked in together; ${winner.patientPublicCode} has an earlier appointment time than ${runnerUp.patientPublicCode}.`;
   }
 
-  return `Tied across wait and timestamps; deterministic task ID broke the tie ahead of ${runnerUp.patientPublicCode}.`;
+  return `Equal priority and arrival time; ordered consistently ahead of ${runnerUp.patientPublicCode}.`;
 }
-
-const RESOURCE_LEVEL_BLOCKERS: ReadonlyArray<IneligibilityReason> = [
-  "RESOURCE_RESERVED_CALLED",
-  "RESOURCE_BUSY",
-  "RESOURCE_DOWN",
-  "RESOURCE_DELAYED",
-  "RESOURCE_ON_BREAK",
-  "RESOURCE_OFF_SHIFT",
-];
 
 /**
  * Generates plain-language explanations strictly derived from the structured decision fields.
@@ -84,7 +86,6 @@ export function explainDecision(
     const activeResourceBlockers = RESOURCE_LEVEL_BLOCKERS.filter((r) =>
       decision.noEligibleReasons.includes(r),
     );
-    // Avoid showing redundant "busy" alongside "reserved for a called patient".
     const dedupedResourceBlockers = activeResourceBlockers.includes(
       "RESOURCE_RESERVED_CALLED",
     )
@@ -95,25 +96,24 @@ export function explainDecision(
       const primary = dedupedResourceBlockers[0]!;
       const secondaryNotes: Record<string, string> = {
         RESOURCE_RESERVED_CALLED:
-          "Start the service when the patient arrives, or wait for the 10-minute operational no-show hold to expire.",
+          "Start the visit when the patient walks in, or wait for the 10-minute call window to finish.",
         RESOURCE_BUSY:
-          "Complete the active service before recommending the next patient.",
+          "Finish the current visit before calling the next patient.",
         RESOURCE_DOWN:
-          "No new assignments allowed while offline. Review compatible rerouting in Doctors & Stations.",
+          "New patients cannot be sent here while offline. Check Doctors & Rooms to move waiting patients.",
         RESOURCE_DELAYED:
-          "No new assignments allowed until the doctor returns. Review compatible rerouting if needed.",
+          "New patients cannot be sent here until the doctor arrives. You can move waiting patients to another free doctor.",
         RESOURCE_ON_BREAK:
-          "New assignments resume automatically when the planned break ends.",
+          "Calling resumes automatically when the break ends.",
         RESOURCE_OFF_SHIFT:
-          "Resource is outside its scheduled operating shift.",
+          "This room or doctor is outside working hours.",
       };
       return {
         headline: `No eligible patient for ${decision.resourceName}`,
-        summary: `${decision.resourceName} (${decision.resourceCode}) cannot accept a new patient right now because ${INELIGIBLE_LABELS[primary]}.`,
+        summary: `${decision.resourceName} cannot take a new patient right now — it is ${INELIGIBLE_LABELS[primary]}.`,
         eligibilityChecksPassed: [],
         factorLines: dedupedResourceBlockers.map(
-          (reason) =>
-            `${INELIGIBLE_LABELS[reason].replace(/^./, (c) => c.toUpperCase())}. ${secondaryNotes[reason] ?? ""}`.trim(),
+          (reason) => secondaryNotes[reason] ?? INELIGIBLE_LABELS[reason],
         ),
         runnerUpComparison: null,
       };
@@ -124,16 +124,16 @@ export function explainDecision(
         ? decision.noEligibleReasons
             .slice(0, 3)
             .map((r) => INELIGIBLE_LABELS[r])
-            .join("; ")
-        : "no waiting tasks match this resource";
+            .join(", ")
+        : "no matching patients are waiting right now";
 
     return {
       headline: `No eligible patient for ${decision.resourceName}`,
-      summary: `FlowDesk did not recommend anyone for ${decision.resourceCode} (${reasonsText}).`,
+      summary: `No patient is ready for ${decision.resourceName} right now (${reasonsText}).`,
       eligibilityChecksPassed: [],
-      factorLines: decision.noEligibleReasons.slice(0, 5).map(
+      factorLines: decision.noEligibleReasons.slice(0, 4).map(
         (reason) =>
-          `Blocked by: ${INELIGIBLE_LABELS[reason]} (${decision.ineligibleCounts[reason] ?? 0} task(s))`,
+          `${INELIGIBLE_LABELS[reason].replace(/^./, (c) => c.toUpperCase())}`,
       ),
       runnerUpComparison: null,
     };
@@ -141,54 +141,49 @@ export function explainDecision(
 
   const sel = decision.selected;
   const factorLines: string[] = [
-    `Priority tier: ${TIER_LABELS[sel.tier]}`,
-    `Eligible wait: ${sel.score.baseEligibleWaitMinutes.toFixed(1)} min`,
+    `${TIER_LABELS[sel.tier]}`,
+    `Waiting time: ${Math.round(sel.score.baseEligibleWaitMinutes)} min`,
   ];
 
   if (sel.score.retainedCreditMinutes > 0) {
     factorLines.push(
-      `Retained no-show requeue credit: +${sel.score.retainedCreditMinutes.toFixed(1)} min`,
+      `Returning patient wait credit: +${Math.round(sel.score.retainedCreditMinutes)} min`,
     );
   }
   if (sel.score.displacementCreditMinutes > 0) {
     factorLines.push(
-      `Urgent displacement fairness credit: +${sel.score.displacementCreditMinutes.toFixed(1)} min`,
+      `Extra fairness credit (moved back earlier): +${Math.round(sel.score.displacementCreditMinutes)} min`,
     );
   }
   if (sel.tier === 2 && sel.score.appointmentBonusMinutes > 0) {
     factorLines.push(
-      `On-time appointment bonus: +${sel.score.appointmentBonusMinutes.toFixed(1)} min`,
+      `On-time appointment boost: +${Math.round(sel.score.appointmentBonusMinutes)} min`,
     );
   }
   if (sel.score.isLateAppointment) {
     factorLines.push(
-      "Appointment arrived past grace window; ranked as walk-in from actual check-in",
+      "Arrived after grace time — treated fairly as a walk-in from check-in",
     );
   }
   if (sel.score.agingFlag) {
-    factorLines.push("Walk-in aging flag active (prolonged waiting watch)");
-  }
-  if (sel.tier === 2) {
-    factorLines.push(`Total ranking score: ${sel.score.totalScoreMinutes.toFixed(1)} min`);
-  } else {
-    factorLines.push(`Effective wait: ${sel.score.effectiveWaitMinutes.toFixed(1)} min`);
+    factorLines.push("Has been waiting 45+ minutes — flagged for attention");
   }
 
   const eligibilityChecksPassed = [
-    "Visit is checked in and active",
-    "Patient is present and not active in another room",
-    "All prerequisite dependencies are complete",
-    `${decision.resourceName} (${decision.resourceCode}) is compatible and available`,
+    "Checked in and present at the clinic",
+    "Not currently in another room or test",
+    "All earlier required tests are done",
+    `${decision.resourceName} is free and handles ${sel.testTypeName}`,
   ];
 
   const runnerUp = decision.rankedCandidates[1] ?? null;
   const runnerUpComparison = runnerUp
     ? describeCandidateComparison(sel, runnerUp)
-    : "Only eligible candidate for this resource.";
+    : "Only patient currently ready for this room.";
 
   return {
-    headline: `Recommend ${sel.patientPublicCode} for ${sel.testTypeName} at ${decision.resourceName}`,
-    summary: `Selected in ${TIER_LABELS[sel.tier]} with ${sel.tier === 2 ? `${sel.score.totalScoreMinutes.toFixed(1)} min total score` : `${sel.score.effectiveWaitMinutes.toFixed(1)} min effective wait`}.`,
+    headline: `Next up: ${sel.patientPublicCode} for ${sel.testTypeName}`,
+    summary: `${TIER_LABELS[sel.tier]} · ${Math.round(sel.score.baseEligibleWaitMinutes)} min waiting${sel.tier === 2 && sel.score.appointmentBonusMinutes > 0 ? ` + ${Math.round(sel.score.appointmentBonusMinutes)} min on-time appointment boost` : ""}.`,
     eligibilityChecksPassed,
     factorLines,
     runnerUpComparison,

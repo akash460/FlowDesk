@@ -170,7 +170,7 @@ export default function LiveQueuePage() {
       params.set("limit", "100");
 
       const res = await fetch(`/api/queue?${params.toString()}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(await readApiError(res, "Failed to load queue."));
+      if (!res.ok) throw new Error(await readApiError(res, "Could not load the queue."));
       const payload = (await res.json()) as QueuePayload;
       setData(payload);
 
@@ -180,7 +180,7 @@ export default function LiveQueuePage() {
         return firstWithRec?.resourceId ?? payload.resources[0]?.id ?? null;
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load queue.");
+      setError(err instanceof Error ? err.message : "Could not load the queue.");
     } finally {
       setLoading(false);
     }
@@ -215,12 +215,11 @@ export default function LiveQueuePage() {
     const row = data?.rows.find((r) => r.stepId === visitStepId);
     setBusyAction(true);
     try {
-      // Fetch exact current versions before approval so optimistic concurrency reflects live state.
       const recRes = await fetch(
         `/api/queue/recommend?resourceId=${encodeURIComponent(resource.id)}`,
         { cache: "no-store" },
       );
-      if (!recRes.ok) throw new Error(await readApiError(recRes, "Could not fetch resource state."));
+      if (!recRes.ok) throw new Error(await readApiError(recRes, "Could not check room availability."));
       const recData = (await recRes.json()) as {
         expectedResourceVersion: number;
         expectedStepVersion: number | null;
@@ -240,18 +239,18 @@ export default function LiveQueuePage() {
         }),
       });
       if (res.status === 409) {
-        const msg = await readApiError(res, "Queue changed before approval. Refreshed.");
-        notify("error", `${msg} Refreshing queue.`);
+        const msg = await readApiError(res, "Another staff member updated this queue first.");
+        notify("error", `${msg} List refreshed.`);
         await loadQueue();
         return;
       }
-      if (!res.ok) throw new Error(await readApiError(res, "Approval failed."));
-      notify("success", `Called patient to ${resource.name} and persisted DecisionSnapshot.`);
+      if (!res.ok) throw new Error(await readApiError(res, "Could not call patient."));
+      notify("success", `Patient called to ${resource.name}.`);
       setOverrideModal(null);
       setOverrideReason("");
       await loadQueue();
     } catch (err) {
-      notify("error", err instanceof Error ? err.message : "Failed to call patient.");
+      notify("error", err instanceof Error ? err.message : "Could not call patient.");
     } finally {
       setBusyAction(false);
     }
@@ -270,15 +269,21 @@ export default function LiveQueuePage() {
         body: JSON.stringify({ expectedVersion }),
       });
       if (res.status === 409) {
-        notify("error", await readApiError(res, "Action rejected due to state conflict."));
+        notify("error", await readApiError(res, "Status changed — refreshing list."));
         await loadQueue();
         return;
       }
-      if (!res.ok) throw new Error(await readApiError(res, `Failed to ${action} step.`));
-      notify("success", `Step ${action.replace("-", " ")} completed.`);
+      if (!res.ok) throw new Error(await readApiError(res, "Could not update visit."));
+      const labels = {
+        start: "Visit started.",
+        complete: "Marked as done — room is free again.",
+        "no-show": "Marked as missed call.",
+        requeue: "Patient added back to the queue.",
+      };
+      notify("success", labels[action]);
       await loadQueue();
     } catch (err) {
-      notify("error", err instanceof Error ? err.message : "Action failed.");
+      notify("error", err instanceof Error ? err.message : "Could not update visit.");
     } finally {
       setBusyAction(false);
     }
@@ -297,30 +302,41 @@ export default function LiveQueuePage() {
           expectedVersion: urgentModalRow.stepVersion,
         }),
       });
-      if (!res.ok) throw new Error(await readApiError(res, "Failed to update urgency."));
+      if (!res.ok) throw new Error(await readApiError(res, "Could not update urgency."));
       notify(
         "success",
         !urgentModalRow.urgent
-          ? `Marked ${urgentModalRow.patientPublicCode} urgent (Tier 0) and audited.`
-          : `Removed urgent flag for ${urgentModalRow.patientPublicCode}.`,
+          ? `${urgentModalRow.patientPublicCode} moved to Urgent priority.`
+          : `Urgent priority removed for ${urgentModalRow.patientPublicCode}.`,
       );
       setUrgentModalRow(null);
       setUrgentReason("");
       await loadQueue();
     } catch (err) {
-      notify("error", err instanceof Error ? err.message : "Urgency update failed.");
+      notify("error", err instanceof Error ? err.message : "Could not update urgency.");
     } finally {
       setBusyAction(false);
     }
   };
 
-  if (loading) return <LoadingState label="Computing eligible queues and recommendations..." />;
+  const hasFilters = Boolean(
+    filterTest || filterStatus || filterVisitType || prolongedOnly || urgentOnly,
+  );
+  const clearFilters = () => {
+    setFilterTest("");
+    setFilterStatus("");
+    setFilterVisitType("");
+    setProlongedOnly(false);
+    setUrgentOnly(false);
+  };
+
+  if (loading) return <LoadingState label="Loading live patient queue..." />;
   if (error || !data) {
     return <ErrorBanner message={error ?? "Unable to load Live Queue."} onRetry={() => void loadQueue()} />;
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div aria-live="polite" className="sr-only">
         {liveAnnouncement}
       </div>
@@ -328,25 +344,24 @@ export default function LiveQueuePage() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-[24px] font-semibold tracking-tight text-slate-900">
               Live Queue
             </h1>
             {data.clock.mode === "DEMO" ? (
               <Badge tone="amber">
                 <Clock className="h-3 w-3" />
-                SIMULATED · {formatIstTime(data.clock.operationalNow)} IST
+                Demo clock · {formatIstTime(data.clock.operationalNow)}
               </Badge>
             ) : null}
-            <Badge tone="neutral">Policy {data.policyVersion}</Badge>
           </div>
-          <p className="mt-1 text-sm text-slate-500">
-            Showing {data.rows.length} of {data.totalMatching} active queue steps. Eligibility precedes ranking.
+          <p className="mt-1 text-[14px] text-slate-500">
+            Showing {data.rows.length} of {data.totalMatching} patient steps · Pick a room or doctor below to see who is next.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void loadQueue()}>
           <RefreshCw className="h-3.5 w-3.5" />
-          Reconcile &amp; Refresh
+          Refresh
         </Button>
       </div>
 
@@ -358,14 +373,16 @@ export default function LiveQueuePage() {
         />
       ) : null}
 
-      {/* Resource Selector Strip + Prominent "Why This Patient Next?" Panel */}
+      {/* Room Picker + Clear Next-Patient Card */}
       <div className="grid gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-5">
           <CardHeader>
-            <CardTitle>Select Compatible Resource</CardTitle>
-            <span className="text-xs text-slate-400">{data.resources.length} visible</span>
+            <CardTitle>Rooms &amp; doctors</CardTitle>
+            <span className="text-[12.5px] text-slate-500">
+              {data.resources.length} shown
+            </span>
           </CardHeader>
-          <CardContent className="max-h-[340px] space-y-2 overflow-y-auto p-3">
+          <CardContent className="max-h-[340px] space-y-2 overflow-y-auto p-3.5">
             {data.resources.map((res) => {
               const rec = data.recommendations.find((d) => d.resourceId === res.id);
               const selected = res.id === selectedResourceId;
@@ -374,28 +391,26 @@ export default function LiveQueuePage() {
                   key={res.id}
                   type="button"
                   onClick={() => setSelectedResourceId(res.id)}
-                  className={`w-full rounded-xl border px-3.5 py-2.5 text-left transition-all cursor-pointer ${
+                  className={`w-full rounded-xl border px-4 py-3 text-left transition-all cursor-pointer ${
                     selected
-                      ? "border-blue-500 bg-blue-50/70 ring-1 ring-blue-500/30"
-                      : "border-slate-200/80 bg-white hover:border-slate-300"
+                      ? "border-blue-500 bg-blue-50/60"
+                      : "border-slate-200/70 bg-white hover:border-slate-300 hover:bg-slate-50/50"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-900">
+                      <p className="truncate text-[14px] font-semibold text-slate-900">
                         {res.name}
                       </p>
-                      <p className="text-[11px] text-slate-500">
-                        {res.code} · {res.roomLabel}
-                      </p>
+                      <p className="text-[12.5px] text-slate-500">{res.roomLabel}</p>
                     </div>
                     <ResourceStatusBadge status={res.status} />
                   </div>
-                  <div className="mt-1.5 flex items-center justify-between text-[11px]">
-                    <span className="text-slate-600">
+                  <div className="mt-2 flex items-center justify-between gap-2 text-[12.5px]">
+                    <span className="truncate text-slate-600">
                       {rec?.selected
-                        ? `Next: ${rec.selected.patientPublicCode} (${rec.selected.testTypeCode})`
-                        : "No eligible candidate"}
+                        ? `Next: ${rec.selected.patientPublicCode} · ${rec.selected.testTypeName}`
+                        : "Waiting for room or patient"}
                     </span>
                     {rec?.selected ? <TierBadge tier={rec.selected.tier} /> : null}
                   </div>
@@ -405,18 +420,17 @@ export default function LiveQueuePage() {
           </CardContent>
         </Card>
 
-        {/* SIGNATURE FEATURE: Why This Patient Next? */}
-        <Card className="border-blue-200/80 bg-gradient-to-br from-white to-blue-50/40 lg:col-span-7">
+        {/* Plain-Language "Why This Patient Next?" Card */}
+        <Card className="lg:col-span-7">
           <CardHeader className="flex-wrap">
-            <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white">
-                <Sparkles className="h-3.5 w-3.5" />
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                <Sparkles className="h-4 w-4" />
               </div>
               <div>
-                <CardTitle>Why This Patient Next?</CardTitle>
-                <p className="text-[11px] text-slate-500">
-                  Derived directly from the engine decision · Policy hash{" "}
-                  <span className="font-mono">{activeDecision?.policyHash ?? "—"}</span>
+                <CardTitle>Why this patient is next</CardTitle>
+                <p className="text-[12.5px] text-slate-500">
+                  Clear reason behind the recommendation
                 </p>
               </div>
             </div>
@@ -429,26 +443,26 @@ export default function LiveQueuePage() {
                 }
               >
                 <CheckCircle2 className="h-4 w-4" />
-                Approve &amp; Call Next
+                Call next patient
               </Button>
             ) : null}
           </CardHeader>
           <CardContent>
             {!activeDecision || !activeResource ? (
               <EmptyState
-                title="Choose a resource"
-                description="Select any doctor or diagnostic station on the left to inspect eligibility and ranked candidates."
+                title="Pick a room or doctor"
+                description="Select anyone from the list on the left to see who should be called next and why."
               />
             ) : !activeDecision.selected ? (
               <div className="space-y-3">
-                <p className="text-sm font-semibold text-slate-800">
+                <p className="text-[15px] font-semibold text-slate-900">
                   {activeDecision.explanation.headline}
                 </p>
-                <p className="text-xs text-slate-600">
+                <p className="text-[13.5px] text-slate-600">
                   {activeDecision.explanation.summary}
                 </p>
                 {activeDecision.explanation.factorLines.length > 0 ? (
-                  <ul className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-700">
+                  <ul className="space-y-1.5 rounded-xl bg-slate-50 p-4 text-[13px] text-slate-700">
                     {activeDecision.explanation.factorLines.map((line) => (
                       <li key={line}>• {line}</li>
                     ))}
@@ -457,18 +471,17 @@ export default function LiveQueuePage() {
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200/70 bg-white p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/40 p-4">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm font-bold text-slate-900">
+                      <span className="font-mono text-[15px] font-bold text-slate-900">
                         {activeDecision.selected.patientPublicCode}
                       </span>
-                      <Badge tone="neutral">{activeDecision.selected.testTypeName}</Badge>
-                      <Badge tone={activeDecision.selected.visitType === "APPOINTMENT" ? "indigo" : "neutral"}>
-                        {activeDecision.selected.visitType}
-                      </Badge>
+                      <span className="text-[14px] font-medium text-slate-700">
+                        · {activeDecision.selected.testTypeName}
+                      </span>
                     </div>
-                    <p className="mt-1 text-xs text-slate-600">
+                    <p className="mt-1 text-[13px] text-slate-600">
                       {activeDecision.explanation.summary}
                     </p>
                   </div>
@@ -476,24 +489,24 @@ export default function LiveQueuePage() {
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/40 p-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
-                      Stage A · Eligibility Passed
+                  <div className="rounded-xl bg-emerald-50/50 p-3.5">
+                    <p className="text-xs font-semibold text-emerald-800">
+                      Ready to start
                     </p>
-                    <ul className="mt-2 space-y-1 text-xs text-emerald-900">
+                    <ul className="mt-2 space-y-1.5 text-[13px] text-emerald-950">
                       {activeDecision.explanation.eligibilityChecksPassed.map((c) => (
-                        <li key={c} className="flex items-start gap-1.5">
+                        <li key={c} className="flex items-start gap-2">
                           <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
                           <span>{c}</span>
                         </li>
                       ))}
                     </ul>
                   </div>
-                  <div className="rounded-xl border border-slate-200 bg-white p-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                      Stage B · Score Breakdown
+                  <div className="rounded-xl bg-slate-50 p-3.5">
+                    <p className="text-xs font-semibold text-slate-600">
+                      Why ahead in line
                     </p>
-                    <ul className="mt-2 space-y-1 text-xs text-slate-700 tabular-nums">
+                    <ul className="mt-2 space-y-1.5 text-[13px] text-slate-700 tabular-nums">
                       {activeDecision.explanation.factorLines.map((line) => (
                         <li key={line}>• {line}</li>
                       ))}
@@ -502,15 +515,16 @@ export default function LiveQueuePage() {
                 </div>
 
                 {activeDecision.explanation.runnerUpComparison ? (
-                  <p className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-700">
-                    <strong>vs Runner-up:</strong> {activeDecision.explanation.runnerUpComparison}
+                  <p className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-[13px] text-slate-700">
+                    <strong className="font-semibold text-slate-900">Compared to next in line:</strong>{" "}
+                    {activeDecision.explanation.runnerUpComparison}
                   </p>
                 ) : null}
 
                 {isManager && activeDecision.rankedCandidates.length > 1 ? (
                   <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <span className="text-[11px] font-medium text-slate-500">
-                      Manager override candidate:
+                    <span className="text-[12.5px] text-slate-500">
+                      Manager option:
                     </span>
                     {activeDecision.rankedCandidates.slice(1, 3).map((cand) => (
                       <Button
@@ -535,12 +549,12 @@ export default function LiveQueuePage() {
 
       {/* Filters */}
       <Card>
-        <CardContent className="flex flex-wrap items-center gap-3 py-3.5">
+        <CardContent className="flex flex-wrap items-center gap-3 px-5 py-3.5">
           <select
-            aria-label="Filter by test type"
+            aria-label="Filter by service"
             value={filterTest}
             onChange={(e) => setFilterTest(e.target.value)}
-            className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700"
+            className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-[13px] text-slate-700"
           >
             <option value="">All services</option>
             {["CBC", "GLU", "LIPID", "URINE", "THYROID", "LFT", "ECG", "USG", "XRAY", "CONSULT"].map(
@@ -555,55 +569,45 @@ export default function LiveQueuePage() {
             aria-label="Filter by status"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700"
+            className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-[13px] text-slate-700"
           >
-            <option value="">Active statuses</option>
+            <option value="">All active</option>
             <option value="READY">Ready</option>
             <option value="CALLED">Called</option>
             <option value="IN_PROGRESS">In progress</option>
-            <option value="BLOCKED">Blocked</option>
-            <option value="NO_SHOW">No-show</option>
+            <option value="BLOCKED">Waiting on tests</option>
+            <option value="NO_SHOW">Missed call</option>
           </select>
           <select
             aria-label="Filter by visit type"
             value={filterVisitType}
             onChange={(e) => setFilterVisitType(e.target.value)}
-            className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700"
+            className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-[13px] text-slate-700"
           >
-            <option value="">All visit types</option>
-            <option value="APPOINTMENT">Appointments</option>
-            <option value="WALK_IN">Walk-ins</option>
+            <option value="">Appointments &amp; walk-ins</option>
+            <option value="APPOINTMENT">Appointments only</option>
+            <option value="WALK_IN">Walk-ins only</option>
           </select>
-          <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">
+          <label className="inline-flex items-center gap-2 text-[13px] text-slate-700">
             <input
               type="checkbox"
               checked={prolongedOnly}
               onChange={(e) => setProlongedOnly(e.target.checked)}
-              className="rounded border-slate-300"
+              className="h-4 w-4 rounded border-slate-300"
             />
-            Prolonged wait (≥45m)
+            Waiting 45+ min
           </label>
-          <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">
+          <label className="inline-flex items-center gap-2 text-[13px] text-slate-700">
             <input
               type="checkbox"
               checked={urgentOnly}
               onChange={(e) => setUrgentOnly(e.target.checked)}
-              className="rounded border-slate-300"
+              className="h-4 w-4 rounded border-slate-300"
             />
             Urgent only
           </label>
-          {filterTest || filterStatus || filterVisitType || prolongedOnly || urgentOnly ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setFilterTest("");
-                setFilterStatus("");
-                setFilterVisitType("");
-                setProlongedOnly(false);
-                setUrgentOnly(false);
-              }}
-            >
+          {hasFilters ? (
+            <Button size="sm" variant="ghost" onClick={clearFilters}>
               Clear filters
             </Button>
           ) : null}
@@ -616,106 +620,94 @@ export default function LiveQueuePage() {
           {data.rows.length === 0 ? (
             <div className="p-6">
               <EmptyState
-                title="No tasks match current filters"
-                description="Clear filters or check Chaos Panel / Patients to add visits."
+                title="No matching patients"
+                description="Try clearing your filters or check Test Scenarios to add sample visits."
                 action={
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setFilterTest("");
-                      setFilterStatus("");
-                      setFilterVisitType("");
-                      setProlongedOnly(false);
-                      setUrgentOnly(false);
-                    }}
-                  >
-                    Clear filters
-                  </Button>
+                  hasFilters ? (
+                    <Button size="sm" variant="outline" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  ) : undefined
                 }
               />
             </div>
           ) : (
-            <table className="w-full min-w-[920px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[900px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  <th className="px-4 py-3">Patient / Visit</th>
-                  <th className="px-4 py-3">Service &amp; Next Step</th>
-                  <th className="px-4 py-3">Type / Tier</th>
-                  <th className="px-4 py-3">Wait / Score</th>
-                  <th className="px-4 py-3">ETA Range</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-600">
+                  <th className="px-5 py-3.5">Patient</th>
+                  <th className="px-5 py-3.5">Service</th>
+                  <th className="px-5 py-3.5">Type &amp; Priority</th>
+                  <th className="px-5 py-3.5">Waited</th>
+                  <th className="px-5 py-3.5">Estimated wait</th>
+                  <th className="px-5 py-3.5">Status</th>
+                  <th className="px-5 py-3.5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 text-[13.5px]">
                 {data.rows.map((row) => (
                   <tr key={row.stepId} className="hover:bg-slate-50/60">
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <p className="font-mono text-xs font-semibold text-slate-900">
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <p className="font-mono font-semibold text-slate-900">
                         {row.patientPublicCode}
                       </p>
-                      <p className="text-[11px] text-slate-500">{row.visitPublicRef}</p>
+                      <p className="text-xs text-slate-500">{row.visitPublicRef}</p>
                     </td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-800">{row.testTypeName}</p>
+                    <td className="px-5 py-3.5">
+                      <p className="font-medium text-slate-900">{row.testTypeName}</p>
                       {row.dependencyPendingCount > 0 ? (
-                        <p className="text-[11px] text-amber-700">
-                          Waiting on {row.dependencyPendingCount} prerequisite(s)
+                        <p className="text-xs text-amber-700">
+                          Waiting for {row.dependencyPendingCount} earlier test(s)
                         </p>
                       ) : row.status === "CALLED" || row.status === "IN_PROGRESS" ? (
-                        <p className="max-w-[240px] truncate text-[11px] text-teal-700">
-                          {row.nextStepInstruction ?? `Assigned to ${row.assignedResourceName ?? "resource"}`}
+                        <p className="max-w-[240px] truncate text-xs text-teal-700">
+                          {row.assignedResourceName ?? "Room assigned"}
                         </p>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-col items-start gap-1">
-                        <div className="flex items-center gap-1">
-                          <Badge tone={row.visitType === "APPOINTMENT" ? "indigo" : "neutral"}>
-                            {row.visitType === "APPOINTMENT" ? "Appt" : "Walk-in"}
-                          </Badge>
-                          {row.isLateAppointment ? <Badge tone="amber">Late → WI</Badge> : null}
-                          {row.isEarlyAppointment ? <Badge tone="neutral">Early</Badge> : null}
-                        </div>
+                    <td className="px-5 py-3.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge tone={row.visitType === "APPOINTMENT" ? "indigo" : "neutral"}>
+                          {row.visitType === "APPOINTMENT" ? "Appointment" : "Walk-in"}
+                        </Badge>
+                        {row.isLateAppointment ? <Badge tone="amber">Arrived late</Badge> : null}
+                        {row.isEarlyAppointment ? <Badge tone="neutral">Early</Badge> : null}
                         <TierBadge tier={row.tier} />
                       </div>
                     </td>
-                    <td className="tabular-nums px-4 py-3">
+                    <td className="tabular-nums whitespace-nowrap px-5 py-3.5">
                       <p className="font-semibold text-slate-900">
-                        {row.effectiveWaitMinutes.toFixed(0)} min
+                        {Math.round(row.effectiveWaitMinutes)} min
                       </p>
-                      <p className="text-[11px] text-slate-500">
-                        {row.scoreTotalMinutes != null
-                          ? `Score ${row.scoreTotalMinutes.toFixed(0)}`
-                          : "—"}
-                        {row.appointmentBonusMinutes > 0 ? ` (+${row.appointmentBonusMinutes})` : ""}
-                        {row.retainedCreditMinutes > 0 ? ` (RQ +${row.retainedCreditMinutes})` : ""}
-                      </p>
+                      {row.retainedCreditMinutes > 0 ? (
+                        <p className="text-xs text-slate-500">
+                          incl. {Math.round(row.retainedCreditMinutes)}m return credit
+                        </p>
+                      ) : null}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-5 py-3.5">
                       <p
-                        className={`text-xs font-medium ${
-                          row.eta.unavailable ? "text-rose-700" : "text-slate-700"
+                        className={`text-[13px] font-medium ${
+                          row.eta.unavailable ? "text-rose-700" : "text-slate-800"
                         }`}
                       >
                         {row.eta.displayText}
                       </p>
                       {row.eta.limitedHistory && !row.eta.unavailable ? (
-                        <p className="text-[10px] text-amber-700">Limited history buffer</p>
+                        <p className="text-xs text-slate-500">Early estimate</p>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-5 py-3.5">
                       <div className="flex flex-col items-start gap-1">
                         <StepStatusBadge status={row.status} />
-                        {row.assignedResourceCode ? (
-                          <span className="text-[11px] text-slate-500">
-                            {row.assignedResourceCode}
+                        {row.assignedResourceName ? (
+                          <span className="text-xs text-slate-500">
+                            {row.assignedResourceName}
                           </span>
                         ) : null}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-5 py-3.5 text-right">
                       <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                         {row.status === "CALLED" ? (
                           <>
@@ -725,7 +717,7 @@ export default function LiveQueuePage() {
                               disabled={busyAction}
                               onClick={() => void handleStepAction(row.stepId, "start", row.stepVersion)}
                             >
-                              <Play className="h-3 w-3" />
+                              <Play className="h-3.5 w-3.5" />
                               Start
                             </Button>
                             {staff?.role !== "DOCTOR" ? (
@@ -735,8 +727,8 @@ export default function LiveQueuePage() {
                                 disabled={busyAction}
                                 onClick={() => void handleStepAction(row.stepId, "no-show", row.stepVersion)}
                               >
-                                <UserX className="h-3 w-3" />
-                                No-show
+                                <UserX className="h-3.5 w-3.5" />
+                                Missed
                               </Button>
                             ) : null}
                           </>
@@ -748,8 +740,8 @@ export default function LiveQueuePage() {
                             disabled={busyAction}
                             onClick={() => void handleStepAction(row.stepId, "complete", row.stepVersion)}
                           >
-                            <CheckCircle2 className="h-3 w-3" />
-                            Complete
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Done
                           </Button>
                         ) : null}
                         {row.status === "NO_SHOW" && staff?.role !== "DOCTOR" ? (
@@ -759,8 +751,8 @@ export default function LiveQueuePage() {
                             disabled={busyAction}
                             onClick={() => void handleStepAction(row.stepId, "requeue", row.stepVersion)}
                           >
-                            <RotateCcw className="h-3 w-3" />
-                            Requeue
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Add back
                           </Button>
                         ) : null}
                         {(row.status === "READY" || row.status === "BLOCKED") && (
@@ -770,16 +762,16 @@ export default function LiveQueuePage() {
                             disabled={!canModifyUrgency || busyAction}
                             title={
                               canModifyUrgency
-                                ? "Requires mandatory clinical urgency reason"
-                                : "Requires DOCTOR or MANAGER with canAssignUrgency=true"
+                                ? "Requires a brief reason"
+                                : "Only authorised doctors or managers can mark urgent"
                             }
                             onClick={() => {
                               setUrgentModalRow(row);
                               setUrgentReason("");
                             }}
                           >
-                            <AlertTriangle className="h-3 w-3" />
-                            {row.urgent ? "Clear urgent" : "Mark urgent"}
+                            <AlertTriangle className="h-3.5 w-3.5" />
+                            {row.urgent ? "Remove urgent" : "Urgent"}
                           </Button>
                         )}
                       </div>
@@ -795,26 +787,26 @@ export default function LiveQueuePage() {
       {/* Urgency Modal */}
       <Modal
         open={urgentModalRow !== null}
-        title={urgentModalRow?.urgent ? "Remove Urgency Designation" : "Assign Clinical Urgency (Tier 0)"}
-        description="Urgency is strictly a human decision by authorised staff with canAssignUrgency=true. Reason and actor are permanently audited."
+        title={urgentModalRow?.urgent ? "Remove urgent priority" : "Mark patient as urgent"}
+        description="Urgent priority should only be assigned by authorised staff with a short reason. Every change is logged."
         onClose={() => setUrgentModalRow(null)}
       >
         <div className="space-y-4">
-          <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+          <div className="rounded-xl bg-slate-50 p-3.5 text-[13px] text-slate-700">
             Patient <strong>{urgentModalRow?.patientPublicCode}</strong> ·{" "}
             {urgentModalRow?.testTypeName}
           </div>
           <div>
-            <label htmlFor="urgent-reason" className="block text-xs font-medium text-slate-700">
-              Mandatory reason (min 5 characters)
+            <label htmlFor="urgent-reason" className="block text-[13px] font-medium text-slate-700">
+              Reason (required)
             </label>
             <textarea
               id="urgent-reason"
               value={urgentReason}
               onChange={(e) => setUrgentReason(e.target.value)}
               rows={3}
-              placeholder="e.g., Clinical lead escalation after in-person review"
-              className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900"
+              placeholder="e.g., Doctor requested immediate attention after check-in"
+              className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
             />
           </div>
           <div className="flex justify-end gap-2">
@@ -826,35 +818,35 @@ export default function LiveQueuePage() {
               disabled={urgentReason.trim().length < 5 || busyAction}
               onClick={() => void handleUrgencySubmit()}
             >
-              Confirm &amp; Audit
+              Save
             </Button>
           </div>
         </div>
       </Modal>
 
-      {/* Manager Override Modal */}
+      {/* Override Modal */}
       <Modal
         open={overrideModal !== null}
-        title="Manager Override — Call Different Candidate"
-        description="Overriding the engine recommendation requires a logged operational reason stored inside DecisionSnapshot."
+        title="Call a different patient"
+        description="Managers may choose another patient ahead of the suggestion with a short reason."
         onClose={() => setOverrideModal(null)}
       >
         <div className="space-y-4">
-          <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
-            Override selection: <strong>{overrideModal?.candidate.patientPublicCode}</strong> at{" "}
+          <div className="rounded-xl bg-amber-50 p-3.5 text-[13px] text-amber-900">
+            Calling <strong>{overrideModal?.candidate.patientPublicCode}</strong> to{" "}
             <strong>{overrideModal?.resource.name}</strong>
           </div>
           <div>
-            <label htmlFor="override-reason" className="block text-xs font-medium text-slate-700">
-              Mandatory override reason
+            <label htmlFor="override-reason" className="block text-[13px] font-medium text-slate-700">
+              Reason (required)
             </label>
             <textarea
               id="override-reason"
               value={overrideReason}
               onChange={(e) => setOverrideReason(e.target.value)}
               rows={3}
-              placeholder="e.g., Patient requested to stay together with mobility escort"
-              className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900"
+              placeholder="e.g., Patient needs assistance staying with family member"
+              className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
             />
           </div>
           <div className="flex justify-end gap-2">
@@ -873,7 +865,7 @@ export default function LiveQueuePage() {
                 }
               }}
             >
-              Approve Override
+              Call patient
             </Button>
           </div>
         </div>

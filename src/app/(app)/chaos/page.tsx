@@ -32,66 +32,66 @@ interface SimState {
 const SCENARIO_CARDS = [
   {
     id: "BURST_15",
-    title: "Burst of 15 Walk-Ins",
-    desc: "Adds 15 real demo walk-in visits inside a 5-minute arrival window.",
+    title: "15 walk-ins arrive suddenly",
+    desc: "Tests how the queue and wait estimates handle a busy morning rush.",
     icon: Users,
-    buttonLabel: "Add 15 Arrivals",
+    buttonLabel: "Add 15 walk-ins",
   },
   {
     id: "DOCTOR_DELAY_45",
-    title: "Doctor Delayed 45 Min",
-    desc: "Delays Dr. Priya Deshmukh (DOC-03) for 45 minutes and flags impacted consults.",
+    title: "Doctor is 45 min late",
+    desc: "Marks Dr. Priya Deshmukh late so you can move her waiting patients.",
     icon: Clock,
-    buttonLabel: "Delay DOC-03",
+    buttonLabel: "Delay Dr. Priya",
   },
   {
     id: "STATION_OUTAGE_60",
-    title: "Station Outage 60 Min",
-    desc: "Takes Ultrasound 1 (STN-USG-1) offline for 60 minutes; Ultrasound 2 remains reroutable.",
+    title: "Machine offline for 1 hour",
+    desc: "Closes Ultrasound 1 so patients can be moved to Ultrasound 2.",
     icon: Wrench,
-    buttonLabel: "Take USG-1 Offline",
+    buttonLabel: "Close Ultrasound 1",
   },
   {
     id: "OVERRUN_15_TO_40",
-    title: "Procedure Overrun (15 → 40m)",
-    desc: "Logs a 40-minute Ultrasound completion sample to shift rolling ETA duration estimates.",
+    title: "Long test (15 min took 40)",
+    desc: "Records a slower Ultrasound visit so future wait estimates adjust honestly.",
     icon: Timer,
-    buttonLabel: "Simulate Overrun",
+    buttonLabel: "Simulate long test",
   },
   {
     id: "NO_SHOW_AND_RETURN",
-    title: "No-Show & Return (+15m)",
-    desc: "Creates an expired NO_SHOW step ready for reception requeue with capped retained credit.",
+    title: "Patient missed call & returned",
+    desc: "Adds a missed-call patient ready to be placed back with fair wait credit.",
     icon: RotateCcw,
-    buttonLabel: "Seed No-Show Case",
+    buttonLabel: "Add missed-call case",
   },
   {
     id: "PROLONGED_WAIT_90",
-    title: "Prolonged Wait (92m Walk-In)",
-    desc: "Adds a walk-in waiting 92 minutes to verify Tier 1 anti-starvation escalation.",
+    title: "Walk-in waited 92 min",
+    desc: "Shows how long-waiting patients automatically move up to prevent unfair delays.",
     icon: AlertTriangle,
-    buttonLabel: "Add 92m Waiter",
+    buttonLabel: "Add 92-min waiter",
   },
   {
     id: "EARLY_ARRIVAL",
-    title: "Early Arrival (105m Early)",
-    desc: "Adds an appointment outside the 15-minute early window (held from jumping ahead).",
+    title: "Patient arrives 1 hr 45m early",
+    desc: "Keeps very early appointments from jumping ahead of patients who are due now.",
     icon: FastForward,
-    buttonLabel: "Add Early Appt",
+    buttonLabel: "Add early arrival",
   },
   {
     id: "LATE_ARRIVAL",
-    title: "Late Arrival (45m Past Slot)",
-    desc: "Converts a late appointment past grace into walk-in treatment from now.",
+    title: "Patient arrives 45 min late",
+    desc: "Switches a late appointment to walk-in order from when they actually check in.",
     icon: Clock,
-    buttonLabel: "Add Late Appt",
+    buttonLabel: "Add late arrival",
   },
   {
     id: "MULTI_TEST_DEMO",
-    title: "Multi-Test Dependency",
-    desc: "Creates a CBC + Ultrasound → Consultation visit where consultation stays BLOCKED.",
+    title: "Multi-test visit order",
+    desc: "Adds Blood test + Ultrasound before a Doctor visit (consultation waits until both finish).",
     icon: GitBranch,
-    buttonLabel: "Add Multi-Test Visit",
+    buttonLabel: "Add multi-test visit",
   },
 ] as const;
 
@@ -102,7 +102,7 @@ export default function ChaosPanelPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<{ kind: "success" | "error"; message: string } | null>(null);
-  const [urgentReason, setUrgentReason] = useState("Chaos scenario urgent escalation review");
+  const [urgentReason, setUrgentReason] = useState("Doctor requested immediate review");
 
   const canUrgent = Boolean(
     staff && (staff.role === "DOCTOR" || staff.role === "MANAGER") && staff.canAssignUrgency,
@@ -113,12 +113,12 @@ export default function ChaosPanelPage() {
       setError(null);
       const res = await fetch("/api/simulation/state", { cache: "no-store" });
       if (res.status === 404) {
-        throw new Error("Chaos Panel is disabled (DEMO_MODE=false).");
+        throw new Error("Test Scenarios are only available in demo mode.");
       }
-      if (!res.ok) throw new Error(await readApiError(res, "Unable to read simulation state."));
+      if (!res.ok) throw new Error(await readApiError(res, "Could not load test clock."));
       setSimState((await res.json()) as SimState);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Simulation unavailable.");
+      setError(err instanceof Error ? err.message : "Test scenarios unavailable.");
     } finally {
       setLoading(false);
     }
@@ -136,14 +136,14 @@ export default function ChaosPanelPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ minutes }),
       });
-      if (!res.ok) throw new Error(await readApiError(res, "Failed to advance clock."));
+      if (!res.ok) throw new Error(await readApiError(res, "Could not move clock."));
       const data = (await res.json()) as {
         operationalNow: string;
         transitionsApplied: number;
       };
       setToast({
         kind: "success",
-        message: `Clock advanced +${minutes} min (${data.transitionsApplied} lazy reconciliation transition(s)). Tokens/sessions unaffected.`,
+        message: `Clock moved forward +${minutes} min (${data.transitionsApplied} automatic update(s)). Your login and patient links remain active.`,
       });
       await loadState();
     } catch (err) {
@@ -164,7 +164,7 @@ export default function ChaosPanelPage() {
           ...(includeReason ? { reason: urgentReason.trim() } : {}),
         }),
       });
-      if (!res.ok) throw new Error(await readApiError(res, "Scenario failed."));
+      if (!res.ok) throw new Error(await readApiError(res, "Could not run scenario."));
       const data = (await res.json()) as { summary: string };
       setToast({ kind: "success", message: data.summary });
       await loadState();
@@ -183,10 +183,13 @@ export default function ChaosPanelPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ snapshot }),
       });
-      if (!res.ok) throw new Error(await readApiError(res, "Reset failed."));
+      if (!res.ok) throw new Error(await readApiError(res, "Could not reset demo data."));
       setToast({
         kind: "success",
-        message: `Reset demo-tagged records to clean ${snapshot} baseline.`,
+        message:
+          snapshot === "day-start"
+            ? "Demo reset back to 8:00 AM."
+            : "Loaded midday snapshot (11:00 AM with completed visits).",
       });
       await loadState();
     } catch (err) {
@@ -196,26 +199,26 @@ export default function ChaosPanelPage() {
     }
   };
 
-  if (loading) return <LoadingState label="Loading Chaos Panel & simulated clock..." />;
-  if (error || !simState) return <ErrorBanner message={error ?? "Simulation disabled."} />;
+  if (loading) return <LoadingState label="Loading test scenarios..." />;
+  if (error || !simState) return <ErrorBanner message={error ?? "Test scenarios disabled."} />;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-              Chaos Panel
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-[24px] font-semibold tracking-tight text-slate-900">
+              Test Scenarios
             </h1>
-            <Badge tone="amber">DEMO_MODE ONLY · Isolated Run</Badge>
+            <Badge tone="amber">Demo only</Badge>
           </div>
-          <p className="mt-1 text-sm text-slate-500">
-            Repeatable disruption triggers mutating demo-tagged records only. Every action writes an audit event.
+          <p className="mt-1 text-[14px] text-slate-500">
+            Try real-life clinic disruptions safely on sample data — nothing affects live records.
           </p>
         </div>
         <Link href="/queue">
           <Button variant="outline" size="sm">
-            Inspect Live Queue
+            See effect on Live Queue
             <ArrowRight className="h-3.5 w-3.5" />
           </Button>
         </Link>
@@ -225,32 +228,25 @@ export default function ChaosPanelPage() {
         <FeedbackToast kind={toast.kind} message={toast.message} onDismiss={() => setToast(null)} />
       ) : null}
 
-      {/* Simulated Clock Card */}
-      <Card className="border-amber-200 bg-gradient-to-r from-amber-50/70 to-white">
-        <CardHeader>
+      {/* Demo Clock Card */}
+      <Card className="border-amber-200/80 bg-amber-50/40">
+        <CardHeader className="flex-wrap">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500 text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
               <Clock className="h-4 w-4" />
             </div>
             <div>
-              <CardTitle>Database-Backed Simulated Operational Clock</CardTitle>
-              <p className="text-xs text-slate-600">
-                Snapshot: <strong>{simState.snapshotName ?? "custom"}</strong> · Run ID:{" "}
-                <code className="text-[11px]">{simState.activeRunId}</code>
+              <CardTitle>Demo clinic clock</CardTitle>
+              <p className="text-[12.5px] text-slate-600">
+                Fast-forward the day to test delays, missed calls, and long waits.
               </p>
             </div>
           </div>
-          <Badge tone="amber">SIMULATED</Badge>
+          <p className="tabular-nums text-[22px] font-semibold text-slate-900">
+            {formatIstDateTime(simState.operationalNow)}
+          </p>
         </CardHeader>
-        <CardContent className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="tabular-nums text-2xl font-semibold text-slate-900">
-              {formatIstDateTime(simState.operationalNow)} IST
-            </p>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Advances operational time only; real wall-clock audit timestamps, sessions, and public tokens never expire.
-            </p>
-          </div>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-4">
           <div className="flex flex-wrap gap-2">
             {([5, 15, 30] as const).map((mins) => (
               <Button
@@ -263,6 +259,8 @@ export default function ChaosPanelPage() {
                 +{mins} min
               </Button>
             ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -270,7 +268,7 @@ export default function ChaosPanelPage() {
               onClick={() => void handleReset("day-start")}
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Reset Day-Start (08:00)
+              Reset to 8:00 AM
             </Button>
             <Button
               variant="outline"
@@ -278,21 +276,21 @@ export default function ChaosPanelPage() {
               disabled={busy !== null}
               onClick={() => void handleReset("midday")}
             >
-              Load Midday (11:00)
+              Load 11:00 AM sample
             </Button>
           </div>
         </CardContent>
       </Card>
 
-      {/* Urgent Insert Card (Permission Gated!) */}
-      <Card className="border-rose-200/80">
-        <CardHeader>
+      {/* Urgent Scenario */}
+      <Card>
+        <CardHeader className="flex-wrap">
           <div className="flex items-center gap-2">
             <Flame className="h-4 w-4 text-rose-600" />
-            <CardTitle>Mark Eligible Patient Urgent (Tier 0)</CardTitle>
+            <CardTitle>Test an urgent case</CardTitle>
           </div>
           <Badge tone={canUrgent ? "rose" : "neutral"}>
-            {canUrgent ? "canAssignUrgency = true" : "Permission required"}
+            {canUrgent ? "Allowed for your role" : "Needs urgent access"}
           </Badge>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-3">
@@ -300,26 +298,21 @@ export default function ChaosPanelPage() {
             type="text"
             value={urgentReason}
             onChange={(e) => setUrgentReason(e.target.value)}
-            aria-label="Mandatory urgency reason"
-            placeholder="Mandatory clinical urgency reason"
-            className="h-9 min-w-[260px] flex-1 rounded-lg border border-slate-200 px-3 text-sm"
+            aria-label="Reason for urgent case"
+            placeholder="Brief reason (required)"
+            className="h-10 min-w-[260px] flex-1 rounded-xl border border-slate-200 px-3 text-sm"
           />
           <Button
             variant="danger"
             disabled={!canUrgent || urgentReason.trim().length < 5 || busy !== null}
-            title={
-              canUrgent
-                ? "Marks one eligible task urgent"
-                : "Requires DOCTOR or MANAGER with canAssignUrgency=true"
-            }
             onClick={() => void handleScenario("URGENT_INSERT", true)}
           >
-            Trigger Urgent Case
+            Mark one patient urgent
           </Button>
         </CardContent>
       </Card>
 
-      {/* Scenario Grid */}
+      {/* Scenario Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {SCENARIO_CARDS.map((sc) => {
           const Icon = sc.icon;
@@ -328,10 +321,14 @@ export default function ChaosPanelPage() {
               <CardContent className="flex h-full flex-col justify-between gap-4 p-5">
                 <div>
                   <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                    <Icon className="h-4 w-4" />
+                    <Icon className="h-[18px] w-[18px]" />
                   </div>
-                  <h2 className="mt-3 text-sm font-semibold text-slate-900">{sc.title}</h2>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-600">{sc.desc}</p>
+                  <h2 className="mt-3.5 text-[14.5px] font-semibold text-slate-900">
+                    {sc.title}
+                  </h2>
+                  <p className="mt-1 text-[13px] leading-relaxed text-slate-600">
+                    {sc.desc}
+                  </p>
                 </div>
                 <Button
                   variant="outline"
