@@ -18,6 +18,29 @@ interface DevAccount {
   demoReviewer: boolean;
 }
 
+function roleLabel(role: DevAccount["role"]): string {
+  if (role === "MANAGER") return "Manager";
+  if (role === "DOCTOR") return "Doctor";
+  return "Reception";
+}
+
+function roleSummary(acc: DevAccount): string {
+  if (acc.demoReviewer) return "Can review all demo screens and test scenarios";
+  if (acc.role === "MANAGER" && acc.canAssignUrgency) {
+    return "Full clinic view + can mark urgent cases & test scenarios";
+  }
+  if (acc.role === "MANAGER") {
+    return "Full clinic view & rerouting (cannot mark urgent cases)";
+  }
+  if (acc.role === "DOCTOR" && acc.canAssignUrgency) {
+    return "Own consultation room queue + can mark urgent cases";
+  }
+  if (acc.role === "DOCTOR") {
+    return "Own consultation room queue only";
+  }
+  return "Check-in, call next patient & generate patient links";
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [devAccounts, setDevAccounts] = useState<DevAccount[] | null>(null);
@@ -75,103 +98,94 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#f6f8fb] px-4 py-12">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#f8fafc] px-4 py-12">
       <Link href="/" className="mb-6 flex items-center gap-2.5">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0f172a] text-white">
-          <Activity className="h-5 w-5 text-blue-400" />
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
+          <Activity className="h-5 w-5" />
         </div>
         <div>
           <p className="text-base font-semibold tracking-tight text-slate-900">
             FlowDesk
           </p>
-          <p className="text-[11px] text-slate-500">The Intelligent Queue</p>
+          <p className="text-xs text-slate-500">Patient Flow Desk</p>
         </div>
       </Link>
 
       <Card className="w-full max-w-xl">
         <CardHeader>
           <div>
-            <CardTitle className="text-base">Staff Sign In</CardTitle>
-            <p className="mt-1 text-xs text-slate-500">
-              All permissions are verified against the PostgreSQL StaffUser table on every API request.
+            <CardTitle className="text-lg">Choose a demo role</CardTitle>
+            <p className="mt-1 text-[13px] text-slate-500">
+              Try FlowDesk from the perspective of a Manager, Doctor, or Receptionist.
             </p>
           </div>
           {loading ? (
             <Badge tone="neutral">Loading...</Badge>
           ) : devAccounts ? (
-            <Badge tone="amber">Local Dev Stub</Badge>
+            <Badge tone="amber">Local Demo</Badge>
           ) : (
-            <Badge tone="blue">Clerk Auth</Badge>
+            <Badge tone="blue">Sign In</Badge>
           )}
         </CardHeader>
         <CardContent>
           {loading ? (
-            <LoadingState label="Checking authentication configuration..." />
+            <LoadingState label="Preparing sign-in options..." />
           ) : devAccounts && devAccounts.length > 0 ? (
             <div className="space-y-4">
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                <p className="font-semibold">Development-only session selector</p>
-                <p className="mt-0.5 leading-relaxed">
-                  Active strictly because <code>NODE_ENV=development</code> and{" "}
-                  <code>DEV_AUTH_STUB=true</code>. Startup validation rejects this flag in any
-                  test or production build. Permissions are still read from PostgreSQL on every request.
-                </p>
-              </div>
               {error ? (
-                <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[13px] text-rose-700">
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>{error}</span>
                 </div>
               ) : null}
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {devAccounts.map((acc) => (
                   <div
                     key={acc.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 transition-colors hover:border-blue-300"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3.5 transition-colors hover:border-blue-300 hover:bg-blue-50/20"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <UserCheck className="h-4 w-4 shrink-0 text-slate-400" />
-                        <p className="truncate text-sm font-medium text-slate-900">
-                          {acc.displayName}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <UserCheck className="h-4 w-4 shrink-0 text-blue-600" />
+                        <p className="truncate text-[14px] font-semibold text-slate-900">
+                          {acc.displayName.split(" (")[0]}
                         </p>
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5 pl-6">
                         <Badge tone={acc.role === "MANAGER" ? "indigo" : acc.role === "DOCTOR" ? "teal" : "blue"}>
-                          {acc.role}
+                          {roleLabel(acc.role)}
                         </Badge>
-                        {acc.canAssignUrgency ? (
-                          <Badge tone="rose">canAssignUrgency = true</Badge>
-                        ) : (
-                          <Badge tone="neutral">No urgency perm</Badge>
-                        )}
-                        {acc.demoReviewer ? <Badge tone="amber">Demo Reviewer</Badge> : null}
+                        {acc.canAssignUrgency ? <Badge tone="rose">Can mark urgent</Badge> : null}
                       </div>
+                      <p className="mt-1 pl-6 text-[12.5px] text-slate-600">
+                        {roleSummary(acc)}
+                      </p>
                     </div>
                     <Button
                       size="sm"
                       disabled={signingInId !== null}
                       onClick={() => void handleDevLogin(acc.clerkUserId)}
                     >
-                      {signingInId === acc.clerkUserId ? "Entering..." : "Continue"}
+                      {signingInId === acc.clerkUserId ? "Opening..." : "Enter"}
                     </Button>
                   </div>
                 ))}
               </div>
+              <p className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-500">
+                Sample login selector is enabled only for local testing. Live deployments
+                require verified staff sign-in and server-side permission checks.
+              </p>
             </div>
           ) : (
             <div className="flex flex-col items-center py-6 text-center">
               <Shield className="h-8 w-8 text-blue-600" />
-              <h2 className="mt-3 text-sm font-semibold text-slate-900">
-                Clerk Authentication Required
+              <h2 className="mt-3 text-[15px] font-semibold text-slate-900">
+                Staff Sign-In Required
               </h2>
-              <p className="mt-1.5 max-w-sm text-xs text-slate-600">
-                This environment uses Clerk staff authentication. Configure Clerk keys in the
-                environment and use the invitation link provisioned for your StaffUser account.
+              <p className="mt-1.5 max-w-sm text-[13px] text-slate-600">
+                Please sign in with the invitation link provided by your clinic administrator.
               </p>
               <Link
                 href="/"
-                className="mt-5 rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="mt-5 rounded-xl border border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
               >
                 Back to home
               </Link>

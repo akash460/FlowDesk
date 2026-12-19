@@ -2,10 +2,11 @@
 
 @theme {
   --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --color-navy-950: #0b1120;
-  --color-navy-900: #0f172a;
-  --color-navy-800: #1e293b;
-  --color-canvas: #f6f8fb;
+  --color-canvas: #f8fafc;
+  --color-surface: #ffffff;
+  --color-line: #e5e7eb;
+  --color-ink: #0f172a;
+  --color-ink-muted: #475569;
   --color-brand-600: #2563eb;
   --color-brand-700: #1d4ed8;
   --color-teal-600: #0d9488;
@@ -14,9 +15,11 @@
 @layer base {
   html,
   body {
-    background-color: #f6f8fb;
+    background-color: #f8fafc;
     color: #0f172a;
     font-family: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
 

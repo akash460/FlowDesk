@@ -8,20 +8,19 @@ import {
   BarChart3,
   CalendarClock,
   Clock,
-  Flame,
+  FlaskConical,
   History,
   LayoutDashboard,
   ListOrdered,
   LogOut,
   Menu,
-  ShieldCheck,
   Stethoscope,
   Users,
   X,
 } from "lucide-react";
 import { useStaff } from "@/components/auth/StaffContext";
 import { Badge } from "@/components/ui/badge";
-import { LoadingState, ErrorBanner } from "@/components/ui/states";
+import { ErrorBanner, LoadingState } from "@/components/ui/states";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -50,7 +49,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/patients",
-    label: "Patients & Visits",
+    label: "Patients",
     icon: Users,
     roles: ["RECEPTIONIST", "MANAGER"],
     allowDemoReviewer: true,
@@ -64,34 +63,40 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/resources",
-    label: "Doctors & Stations",
+    label: "Doctors & Rooms",
     icon: Stethoscope,
     roles: ["RECEPTIONIST", "DOCTOR", "MANAGER"],
     allowDemoReviewer: true,
   },
   {
     href: "/insights",
-    label: "Manager Insights",
+    label: "Insights",
     icon: BarChart3,
     roles: ["MANAGER"],
     allowDemoReviewer: true,
   },
   {
     href: "/chaos",
-    label: "Chaos Panel",
-    icon: Flame,
+    label: "Test Scenarios",
+    icon: FlaskConical,
     roles: ["MANAGER"],
     demoOnly: true,
     allowDemoReviewer: true,
   },
   {
     href: "/activity",
-    label: "Activity Log",
+    label: "Activity",
     icon: History,
     roles: ["MANAGER"],
     allowDemoReviewer: true,
   },
 ];
+
+function friendlyRole(role: "RECEPTIONIST" | "DOCTOR" | "MANAGER"): string {
+  if (role === "MANAGER") return "Manager";
+  if (role === "DOCTOR") return "Doctor";
+  return "Reception";
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -100,8 +105,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f6f8fb]">
-        <LoadingState label="Verifying staff access..." />
+      <div className="flex min-h-screen items-center justify-center bg-[#f8fafc]">
+        <LoadingState label="Opening your workspace..." />
       </div>
     );
   }
@@ -116,8 +121,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (!staff) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f6f8fb]">
-        <LoadingState label="Redirecting to sign in..." />
+      <div className="flex min-h-screen items-center justify-center bg-[#f8fafc]">
+        <LoadingState label="Taking you to sign in..." />
       </div>
     );
   }
@@ -130,7 +135,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   });
 
   const renderNavLinks = (closeOnClick = false) => (
-    <nav aria-label="Primary" className="mt-6 flex-1 space-y-1 px-3">
+    <nav aria-label="Primary" className="mt-5 flex-1 space-y-1 px-3">
       {visibleNav.map((item) => {
         const Icon = item.icon;
         const active =
@@ -142,13 +147,18 @@ export function AppShell({ children }: { children: ReactNode }) {
             href={item.href}
             onClick={() => closeOnClick && setDrawerOpen(false)}
             className={cn(
-              "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+              "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[14px] font-medium transition-colors",
               active
-                ? "bg-blue-600 text-white shadow-xs"
-                : "text-slate-300 hover:bg-slate-800/80 hover:text-white",
+                ? "bg-blue-50 text-blue-700"
+                : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900",
             )}
           >
-            <Icon className="h-4 w-4 shrink-0" />
+            <Icon
+              className={cn(
+                "h-[18px] w-[18px] shrink-0",
+                active ? "text-blue-600" : "text-slate-400",
+              )}
+            />
             <span>{item.label}</span>
           </Link>
         );
@@ -157,50 +167,40 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-screen bg-[#f6f8fb]">
-      {/* Desktop Deep Navy Sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-64 lg:flex-col lg:bg-[#0f172a] lg:text-white">
-        <div className="flex h-16 items-center gap-2.5 border-b border-slate-800 px-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white">
+    <div className="flex min-h-screen bg-[#f8fafc]">
+      {/* Airy Minimal Light Sidebar */}
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-slate-200/80 lg:bg-white">
+        <div className="flex h-16 items-center gap-2.5 px-5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
             <Activity className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-semibold tracking-tight text-white">FlowDesk</p>
-            <p className="text-[11px] text-slate-400">The Intelligent Queue</p>
+            <p className="text-[15px] font-semibold tracking-tight text-slate-900">
+              FlowDesk
+            </p>
+            <p className="text-xs text-slate-500">Patient Flow Desk</p>
           </div>
         </div>
         {renderNavLinks()}
-        <div className="border-t border-slate-800 p-4">
-          <div className="rounded-xl bg-slate-800/70 p-3">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-teal-400" />
-              <p className="truncate text-xs font-medium text-white">
-                {staff.displayName}
-              </p>
-            </div>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              <span className="rounded-full bg-slate-700 px-2 py-0.5 text-[10px] font-medium text-slate-200">
-                {staff.role}
-              </span>
+        <div className="border-t border-slate-100 p-4">
+          <div className="rounded-xl bg-slate-50 p-3.5">
+            <p className="truncate text-[13px] font-semibold text-slate-900">
+              {staff.displayName.split(" (")[0]}
+            </p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <Badge tone="neutral">{friendlyRole(staff.role)}</Badge>
               {staff.canAssignUrgency ? (
-                <span className="rounded-full bg-teal-500/20 px-2 py-0.5 text-[10px] font-medium text-teal-300">
-                  Urgency permitted
-                </span>
-              ) : null}
-              {staff.demoReviewer ? (
-                <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-300">
-                  Demo reviewer
-                </span>
+                <Badge tone="teal">Can mark urgent</Badge>
               ) : null}
             </div>
           </div>
           <button
             type="button"
             onClick={() => void signOut()}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white cursor-pointer"
+            className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            Sign out
+            <LogOut className="h-4 w-4 text-slate-400" />
+            Switch user / Sign out
           </button>
         </div>
       </aside>
@@ -209,34 +209,36 @@ export function AppShell({ children }: { children: ReactNode }) {
       {drawerOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-950/60"
+            className="fixed inset-0 bg-slate-900/30 backdrop-blur-[1px]"
             onClick={() => setDrawerOpen(false)}
           />
-          <aside className="relative flex w-72 flex-col bg-[#0f172a] text-white shadow-2xl">
-            <div className="flex h-16 items-center justify-between border-b border-slate-800 px-5">
+          <aside className="relative flex w-72 flex-col border-r border-slate-200 bg-white shadow-xl">
+            <div className="flex h-16 items-center justify-between border-b border-slate-100 px-5">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
                   <Activity className="h-4 w-4" />
                 </div>
-                <span className="text-sm font-semibold">FlowDesk</span>
+                <span className="text-[15px] font-semibold text-slate-900">
+                  FlowDesk
+                </span>
               </div>
               <button
                 type="button"
                 aria-label="Close navigation menu"
                 onClick={() => setDrawerOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
             {renderNavLinks(true)}
-            <div className="border-t border-slate-800 p-4">
+            <div className="border-t border-slate-100 p-4">
               <button
                 type="button"
                 onClick={() => void signOut()}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <LogOut className="h-4 w-4" />
                 Sign out
               </button>
             </div>
@@ -246,39 +248,37 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-xs sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200/70 bg-white/90 px-4 backdrop-blur-sm sm:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setDrawerOpen(true)}
-              className="shrink-0 rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden"
+              className="shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="hidden truncate text-xs font-medium text-slate-500 sm:inline">
-                Diagnostic Centre Ops
-              </span>
-              {demoMode ? (
-                <Badge tone="amber">
-                  <Clock className="h-3 w-3" />
-                  DEMO · Fictional
-                </Badge>
-              ) : null}
-            </div>
+            <span className="hidden truncate text-[13px] text-slate-500 sm:inline">
+              Sunrise Diagnostic Centre (Demo)
+            </span>
+            {demoMode ? (
+              <Badge tone="amber">
+                <Clock className="h-3 w-3" />
+                Sample data
+              </Badge>
+            ) : null}
           </div>
-          <div className="flex items-center gap-3">
-            <span className="hidden text-xs text-slate-500 sm:inline">
-              {staff.displayName}
+          <div className="flex items-center gap-2.5">
+            <span className="hidden text-[13px] font-medium text-slate-700 sm:inline">
+              {staff.displayName.split(" (")[0]}
             </span>
             <Badge tone={staff.role === "MANAGER" ? "indigo" : staff.role === "DOCTOR" ? "teal" : "blue"}>
-              {staff.role}
+              {friendlyRole(staff.role)}
             </Badge>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+        <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-6 sm:px-8 sm:py-8">
           {children}
         </main>
       </div>
