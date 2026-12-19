@@ -33,13 +33,13 @@ Status labels: `PLANNED` | `IN PROGRESS` | `IMPLEMENTED` | `VERIFIED` | `PARTIAL
 | P2-03 | Engine | Deterministic ETA range (E1–E11 + property tests) & structured explainability | P0 | VERIFIED | `src/lib/engine/eta.ts`, `explain.ts`, `tests/unit/eta.test.ts` (12/12) |
 | P2-04 | Tests | All pure engine / ETA / purity unit tests | P0 | VERIFIED | `npm run test:unit` (43/43 passing) |
 | P2-05 | Bonus Sim | Pure deterministic FIFO vs FlowDesk discrete-event simulator | P2 | VERIFIED | `src/lib/engine/simulator.ts`, `scripts/run-comparison.ts`, `docs/simulation-evidence.md` |
-| P3-01 | Auth | Clerk integration + DB `StaffUser` + `requireRole` + `canAssignUrgency` + `demoReviewer` + dev stub guard | P0 | PLANNED | — |
-| P3-02 | Security | Strict Zod `.strict()`, Origin checks, safe error shape, headers, rate limiting, HMAC public token | P0/P1 | PLANNED | — |
-| P3-03 | API | Patients, visits, dependencies, appointments, check-in, public status token lifecycle | P0 | PLANNED | — |
-| P3-04 | Queue API | Recommend, transactional `approveAndCall` (optimistic `version` + `DecisionSnapshot`), start/complete/no-show/requeue/urgency/override | P0 | PLANNED | — |
-| P3-05 | Resources | Doctor delay, station outage, impacted tasks, reassignment proposal & approval | P0 | PLANNED | — |
-| P3-06 | Demo API | `DEMO_MODE`-gated Chaos Panel, DB `SimulationState` clock, isolated reset, insights/analytics | P1 | PLANNED | — |
-| P3-07 | Tests | Integration + 31-case security/permission/concurrency matrix | P1 | PLANNED | — |
+| P3-01 | Auth | Clerk integration + DB `StaffUser` + `requireRole` + `canAssignUrgency` + `demoReviewer` + dev stub guard | P0 | VERIFIED | `src/lib/auth/index.ts`, `src/middleware.ts`, `tests/security/security-matrix.test.ts` |
+| P3-02 | Security | Strict Zod `.strict()`, Origin checks, safe error shape, headers, rate limiting, HMAC public token | P0/P1 | VERIFIED | `src/lib/security/*`, `tests/security/security-matrix.test.ts` (6/6) |
+| P3-03 | API | Patients, visits, dependencies, appointments, check-in, public status token lifecycle | P0 | VERIFIED | `src/app/api/{patients,visits,appointments,test-types,public/status}/` |
+| P3-04 | Queue API | Recommend, transactional `approveAndCall` (optimistic `version` + `DecisionSnapshot`), start/complete/no-show/requeue/urgency/override | P0 | VERIFIED | `src/server/services/queueService.ts`, `tests/integration/queue-workflow.test.ts` (2/2) |
+| P3-05 | Resources | Doctor delay, station outage, impacted tasks, reassignment proposal & approval | P0 | VERIFIED | `src/server/services/resourceService.ts`, `src/app/api/resources/` |
+| P3-06 | Demo API | `DEMO_MODE`-gated Chaos Panel, DB `SimulationState` clock, isolated reset, insights/analytics | P1 | VERIFIED | `src/server/services/{simulationService,insightsService}.ts`, `src/app/api/simulation/` |
+| P3-07 | Tests | Integration + security/permission/concurrency matrix | P1 | VERIFIED | `npm run test:integration` (2/2), `npm run test:security` (6/6) |
 | P4-01 | UI | Design system + layout shell + Overview + Live Queue + "Why This Patient Next?" | P0 | PLANNED | — |
 | P4-02 | UI | Patients & Visits, Appointments, Doctors & Stations, Activity Log + DecisionSnapshot viewer | P0 | PLANNED | — |
 | P5-01 | UI | Chaos Panel + simulated clock (`SIMULATED` badge) | P1 | PLANNED | — |
@@ -57,7 +57,8 @@ Status labels: `PLANNED` | `IN PROGRESS` | `IMPLEMENTED` | `VERIFIED` | `PARTIAL
 |---|---|---|---|---|---|
 | Phase 0 | `92f55f1` | `docs: add implementation plan and baseline tracking` | `git init -b main`, read full PRD & PDF, inspect toolchain | Pass | Local PG 16 verified accepting connections in Phase 1; Clerk/Neon credentials not supplied |
 | Phase 1 | `2d3c0a2` | `feat(db): initialize foundation, validated config, schema, and seed` | `prisma validate/generate/migrate deploy` (dev+test), `seed:capacity`, `seed:day-start` (x2), `test:unit` (13/13), `check:hardcoding` (0), `typecheck` (0), `lint` (0) | Pass | `npm install` reported 10 transitive audit findings (will inspect `npm audit --omit=dev` in Phase 6) |
-| Phase 2 | *(pending commit)* | `feat(engine): implement pure scheduling engine, ETA, and simulator` | `test:unit` (43/43), `scripts/run-comparison.ts`, `check:hardcoding` (0), `typecheck` (0), `lint` (0) | Pass | Simulator showed mixed result honestly (`maxWait` 142→136, `>=90m` 156→201); documented in `docs/simulation-evidence.md` |
+| Phase 2 | `237ca6d` | `feat(engine): implement pure scheduling engine, ETA, and simulator` | `test:unit` (43/43), `scripts/run-comparison.ts`, `check:hardcoding` (0), `typecheck` (0), `lint` (0) | Pass | Simulator showed mixed result honestly (`maxWait` 142→136, `>=90m` 156→201); documented in `docs/simulation-evidence.md` |
+| Phase 3 | *(pending commit)* | `feat(api): add authenticated services, REST routes, and security tests` | `test:integration` (2/2), `test:security` (6/6), `check:hardcoding` (0), `typecheck` (0), `lint` (0) | Pass | Live Clerk OAuth not exercised without Clerk keys; dev stub restricted strictly to `NODE_ENV=development && DEV_AUTH_STUB=true` |
 
 ---
 

@@ -85,3 +85,29 @@ Humne engine ko **pure TypeScript** (`src/lib/engine/`) mein banaya — zero Rea
 ### Practice Question
 **Q:** Why did FlowDesk reduce maximum wait from 142 to 136 minutes yet increase the count of waits >= 90 minutes from 156 to 201 in our simulation?
 **Suggested answer points:** Giving 70% of visits a 20-minute appointment bonus during a >125% morning surge delays walk-ins within Tier 2 until more of them cross the 90-minute threshold; once in Tier 1, anti-starvation prevents the absolute tail from reaching 142 minutes. Reporting that honestly highlights a real policy-tuning trade-off.
+
+---
+
+## Phase 3 — Backend APIs, Auth, Optimistic Concurrency & Security (`VERIFIED`)
+
+### Everyday Problem
+Agar API routes mein role check na ho, ya do receptionists ek saath same patient ko call kar dein, ya public status link se patient ka naam/phone leak ho jaye, to clinic ka system unsafe aur unreliable ho jata hai.
+
+### Hinglish Understanding
+1. **DB-backed Authorization (`src/lib/auth/index.ts`):** Role kabhi browser body ya header se nahi liya jata — hamesha PostgreSQL `StaffUser` table se read hota hai. Missing row, `active=false`, ya wall-clock expired `accessExpiresAt` → `403`. `canAssignUrgency` sirf `DOCTOR`/`MANAGER` ke liye valid hai (receptionist kabhi nahi!), aur Manager apne aap ko ye permission grant nahi kar sakta.
+2. **Optimistic Concurrency + DecisionSnapshot (`src/server/services/queueService.ts`):** `approveAndCallNext()` transaction ke andar eligibility dubara check karta hai aur `WHERE id = ? AND version = ?` se update karta hai. Agar 2 receptionists ek saath click karein to sirf **1 jeetega (`200`)** aur dusra **`409 Conflict`** paayega! Aur approve hote hi top-5 candidates ka `DecisionSnapshot` append-only `EventLog` mein save hota hai.
+3. **Hardened Public Status Token (`src/lib/security/tokens.ts`, `rateLimit.ts`, `/api/public/status`):** Raw 32-byte token sirf issue time par dikhta hai; DB mein sirf `HMAC-SHA256(token, PUBLIC_TOKEN_PEPPER)` save hota hai. Expiry real `wallClockNow()` se check hoti hai, invalid/expired/revoked par identical `404` milta hai, aur response mein sirf strict allowlist fields (`publicRef`, `stage`, `etaDisplay`, `nextStepInstruction`, `updatedAt`) hoti hain — zero PII!
+4. **Demo Gating:** `DEMO_MODE=false` hone par saare `/api/simulation/*` endpoints **`404`** return karte hain (koi hidden backdoor surface nahi).
+
+### Interview-Ready English
+"In Phase 3, I wired the pure engine into transactional PostgreSQL services and thin Next.js route handlers. Every protected handler loads the actor from PostgreSQL rather than trusting request data, enforces object-level doctor scoping, separates `canAssignUrgency` from operational roles, and blocks self-grants. Queue approvals revalidate eligibility inside a transaction using optimistic `version` checks backed by partial unique indexes, verified by a concurrent double-approval test returning exactly one success and one 409. Public patient status links store only HMAC-SHA256 hashes, enforce wall-clock DB-backed rate limits and expiry, and expose a strict non-PII field allowlist."
+
+### Actual Files & Proof
+- Auth & Security: `src/middleware.ts`, `src/lib/auth/index.ts`, `src/lib/security/{tokens,http,rateLimit,headers}.ts`, `src/lib/validation/schemas.ts`
+- Services: `src/server/domain-mappers.ts`, `src/server/services/{clockService,reconcileService,patientVisitService,queueService,resourceService,simulationService,insightsService}.ts`
+- Routes: 27 Route Handlers under `src/app/api/**`
+- Verified via `npm run test:integration` (2/2 passing) and `npm run test:security` (6/6 passing) against real PostgreSQL `flowdesk_test`.
+
+### Practice Question
+**Q:** Why return HTTP 404 (not 403) when `DEMO_MODE=false` on `/api/simulation/*`, and why return an identical 404 for invalid, expired, and revoked public tokens?
+**Suggested answer points:** Returning 404 when a feature is disabled avoids advertising that simulation endpoints exist in production. Returning an identical generic 404 for invalid, expired, and revoked status tokens prevents enumeration attacks that could reveal whether a token ever existed.
