@@ -349,7 +349,7 @@ export async function getManagerInsights() {
     .find((b) => b.avoidableIdleMinutes > 0);
   if (topAvoidable) {
     suggestions.push(
-      `${topAvoidable.resourceName} (${topAvoidable.resourceCode}) had ${topAvoidable.avoidableIdleMinutes} avoidable idle min while compatible tasks waited — consider approving "Call Next" immediately.`,
+      `${topAvoidable.resourceName} has been free for ${topAvoidable.avoidableIdleMinutes} min while matching patients waited — open Live Queue to call the next patient.`,
     );
   }
   const downRes = snapshot.engineResources.filter(
@@ -357,13 +357,13 @@ export async function getManagerInsights() {
   );
   for (const r of downRes) {
     suggestions.push(
-      `${r.name} (${r.code}) is currently ${r.status}. Review impacted tasks and approve compatible rerouting where available.`,
+      `${r.name} is currently ${r.status === "DOWN" ? "offline" : "running late"}. Open Doctors & Rooms to move waiting patients if another room is free.`,
     );
   }
   const depBlockedTotal = snapshot.engineTasks.filter((t) => t.status === "BLOCKED" && t.visitStatus === "CHECKED_IN").length;
   if (depBlockedTotal > 0) {
     suggestions.push(
-      `${depBlockedTotal} checked-in step(s) are blocked on prerequisite tests — accelerating lab/imaging stations unlocks downstream doctor consultations.`,
+      `${depBlockedTotal} visits are waiting for earlier lab or scan tests before seeing the doctor.`,
     );
   }
 

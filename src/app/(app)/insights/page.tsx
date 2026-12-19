@@ -179,13 +179,18 @@ export default function InsightsPage() {
                     fontSize: "13px",
                   }}
                 />
-                <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
-                <Bar dataKey="busyMinutes" name="With patient" stackId="a" fill="#3b82f6" />
-                <Bar dataKey="avoidableIdleMinutes" name="Free while patients waited" stackId="a" fill="#fb7185" />
-                <Bar dataKey="downOrDelayedMinutes" name="Away or offline" stackId="a" fill="#fbbf24" />
-                <Bar dataKey="capabilityMismatchMinutes" name="Different service" stackId="a" fill="#a78bfa" />
-                <Bar dataKey="dependencyBlockedMinutes" name="Waiting on earlier test" stackId="a" fill="#2dd4bf" />
-                <Bar dataKey="noDemandMinutes" name="No patients waiting" stackId="a" fill="#e2e8f0" />
+                <Legend
+                  wrapperStyle={{ fontSize: "12.5px", paddingTop: "10px" }}
+                  formatter={(value) => (
+                    <span className="text-slate-700">{value}</span>
+                  )}
+                />
+                <Bar isAnimationActive={false} dataKey="busyMinutes" name="With patient" stackId="a" fill="#3b82f6" />
+                <Bar isAnimationActive={false} dataKey="avoidableIdleMinutes" name="Free while patients waited" stackId="a" fill="#fb7185" />
+                <Bar isAnimationActive={false} dataKey="downOrDelayedMinutes" name="Away or offline" stackId="a" fill="#fbbf24" />
+                <Bar isAnimationActive={false} dataKey="capabilityMismatchMinutes" name="Different service" stackId="a" fill="#a78bfa" />
+                <Bar isAnimationActive={false} dataKey="dependencyBlockedMinutes" name="Waiting on earlier test" stackId="a" fill="#2dd4bf" />
+                <Bar isAnimationActive={false} dataKey="noDemandMinutes" name="No patients waiting" stackId="a" fill="#94a3b8" />
               </BarChart>
             </ResponsiveContainer>
           </div>
