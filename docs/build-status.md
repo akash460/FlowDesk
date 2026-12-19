@@ -1,0 +1,66 @@
+# FlowDesk — Build Status & Verification Log
+
+**Last updated:** 2026-12-20 (Phase 0 — Audit & Planning)
+**Active branch:** `main`
+**Overall status:** `IN PROGRESS`
+**Interview readiness:** `IN PROGRESS` (project not yet implemented)
+
+Status labels: `PLANNED` | `IN PROGRESS` | `IMPLEMENTED` | `VERIFIED` | `PARTIAL` | `BLOCKED` | `NOT IMPLEMENTED`
+
+---
+
+## 1. Repository & Environment Baseline
+
+- Workspace: `/Users/akashagrahari/Desktop/FlowDesk`
+- Pre-existing files preserved: `PRODUCT_PRD .md` (1426 lines, space before `.md`), `The-Intelligent-Queue.pdf` (11 pages)
+- Git initialized: `main` branch (`git init -b main`)
+- Local toolchain observed: Node `v24.19.0`, npm `11.17.0`, Git `2.55.0`, `psql` 16.15 (Homebrew installed; server currently not responding on `127.0.0.1:5432` — will verify/start in Phase 1). `pnpm` and `docker` not installed.
+
+---
+
+## 2. Requirement Checklist
+
+| ID | Area | Requirement | Priority | Status | Evidence / Link |
+|---|---|---|---|---|---|
+| P0-01 | Planning | Audit PRD + PDF, create implementation plan & learning docs | P0 | VERIFIED | `docs/implementation-plan.md`, `INTERVIEW_GUIDE.md` |
+| P1-01 | Foundation | Next.js App Router, TS strict, Tailwind, UI primitives, ESLint, Vitest | P0 | PLANNED | `docs/learning-notes.md` |
+| P1-02 | Config | `src/lib/env.ts`, `.env.example`, dual clock, `policy.ts`, `logger.ts` | P0 | PLANNED | — |
+| P1-03 | Hygiene | `scripts/check-hardcoding.ts` + fixture tests + `.gitleaks.toml` | P1 | PLANNED | — |
+| P1-04 | DB | Prisma schema, enums, constraints, indexes, migrations | P0 | PLANNED | — |
+| P1-05 | Seed | Capacity sanity check + deterministic seed (500 visits, 12 doctors, 8 stations, 10 tests) + prod safety guard | P0 | PLANNED | — |
+| P2-01 | Engine | Pure eligibility, tiered priority, tie-breakers, resource matching, patient exclusivity, dependencies | P0 | PLANNED | — |
+| P2-02 | Engine | Multi-test smart routing, no-show hold, retained requeue credit, displacement credit, lazy `reconcile` | P0 | PLANNED | — |
+| P2-03 | Engine | Deterministic ETA range (E1–E11 + property tests) & structured explainability | P0 | PLANNED | — |
+| P2-04 | Tests | All 34 engine / ETA / time-domain unit tests | P0 | PLANNED | — |
+| P2-05 | Bonus Sim | Pure deterministic FIFO vs FlowDesk discrete-event simulator | P2 | PLANNED | — |
+| P3-01 | Auth | Clerk integration + DB `StaffUser` + `requireRole` + `canAssignUrgency` + `demoReviewer` + dev stub guard | P0 | PLANNED | — |
+| P3-02 | Security | Strict Zod `.strict()`, Origin checks, safe error shape, headers, rate limiting, HMAC public token | P0/P1 | PLANNED | — |
+| P3-03 | API | Patients, visits, dependencies, appointments, check-in, public status token lifecycle | P0 | PLANNED | — |
+| P3-04 | Queue API | Recommend, transactional `approveAndCall` (optimistic `version` + `DecisionSnapshot`), start/complete/no-show/requeue/urgency/override | P0 | PLANNED | — |
+| P3-05 | Resources | Doctor delay, station outage, impacted tasks, reassignment proposal & approval | P0 | PLANNED | — |
+| P3-06 | Demo API | `DEMO_MODE`-gated Chaos Panel, DB `SimulationState` clock, isolated reset, insights/analytics | P1 | PLANNED | — |
+| P3-07 | Tests | Integration + 31-case security/permission/concurrency matrix | P1 | PLANNED | — |
+| P4-01 | UI | Design system + layout shell + Overview + Live Queue + "Why This Patient Next?" | P0 | PLANNED | — |
+| P4-02 | UI | Patients & Visits, Appointments, Doctors & Stations, Activity Log + DecisionSnapshot viewer | P0 | PLANNED | — |
+| P5-01 | UI | Chaos Panel + simulated clock (`SIMULATED` badge) | P1 | PLANNED | — |
+| P5-02 | UI | Mobile-first read-only public status page (`/s/[token]`) | P1 | PLANNED | — |
+| P5-03 | UI | Manager Insights ("Avoidable idle minutes") + FIFO comparison screen | P1/P2 | PLANNED | — |
+| P6-01 | QA | Full checks: prisma, tests, typecheck, lint, hardcode scan, build, bundle scan, `npm audit` | P0 | PLANNED | — |
+| P6-02 | CI | GitHub Actions workflow, `SECURITY.md`, `LICENSE` | P1 | PLANNED | — |
+| P6-03 | Docs | README, architecture, DB design, solution design, API ref, reflection, demo script, security, operations, config, change playbook | P0 | PLANNED | — |
+
+---
+
+## 3. Milestone Commits & Verification Results
+
+| Milestone | Commit | Message | Key Checks Executed | Result | Known Issues |
+|---|---|---|---|---|---|
+| Phase 0 | *(pending commit)* | `docs: add implementation plan and baseline tracking` | `git init -b main`, read full PRD & PDF, inspect toolchain | Pass | Local PG 16 service not currently running; Clerk/Neon credentials not supplied (dev stub + local PG strategy documented) |
+
+---
+
+## 4. Current Known Limitations & Open Risks
+
+- No application code exists yet — Phase 0 only establishes planning, tracking, and baseline documentation.
+- Clerk and Neon credentials are not present in the workspace; development will use local PostgreSQL 16 and the PRD-authorized strictly dev-only `DEV_AUTH_STUB` (rejected in production builds by `src/lib/env.ts`).
+- `PRODUCT_PRD .md` has a space before `.md` in the filesystem; preserved as-is to avoid modifying user files.
