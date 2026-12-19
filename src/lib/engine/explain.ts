@@ -65,6 +65,15 @@ function describeCandidateComparison(
   return `Tied across wait and timestamps; deterministic task ID broke the tie ahead of ${runnerUp.patientPublicCode}.`;
 }
 
+const RESOURCE_LEVEL_BLOCKERS: ReadonlyArray<IneligibilityReason> = [
+  "RESOURCE_RESERVED_CALLED",
+  "RESOURCE_BUSY",
+  "RESOURCE_DOWN",
+  "RESOURCE_DELAYED",
+  "RESOURCE_ON_BREAK",
+  "RESOURCE_OFF_SHIFT",
+];
+
 /**
  * Generates plain-language explanations strictly derived from the structured decision fields.
  */
@@ -72,10 +81,48 @@ export function explainDecision(
   decision: Omit<DecisionResult, "explanation">,
 ): DecisionExplanation {
   if (!decision.selected) {
+    const activeResourceBlockers = RESOURCE_LEVEL_BLOCKERS.filter((r) =>
+      decision.noEligibleReasons.includes(r),
+    );
+    // Avoid showing redundant "busy" alongside "reserved for a called patient".
+    const dedupedResourceBlockers = activeResourceBlockers.includes(
+      "RESOURCE_RESERVED_CALLED",
+    )
+      ? activeResourceBlockers.filter((r) => r !== "RESOURCE_BUSY")
+      : activeResourceBlockers;
+
+    if (dedupedResourceBlockers.length > 0) {
+      const primary = dedupedResourceBlockers[0]!;
+      const secondaryNotes: Record<string, string> = {
+        RESOURCE_RESERVED_CALLED:
+          "Start the service when the patient arrives, or wait for the 10-minute operational no-show hold to expire.",
+        RESOURCE_BUSY:
+          "Complete the active service before recommending the next patient.",
+        RESOURCE_DOWN:
+          "No new assignments allowed while offline. Review compatible rerouting in Doctors & Stations.",
+        RESOURCE_DELAYED:
+          "No new assignments allowed until the doctor returns. Review compatible rerouting if needed.",
+        RESOURCE_ON_BREAK:
+          "New assignments resume automatically when the planned break ends.",
+        RESOURCE_OFF_SHIFT:
+          "Resource is outside its scheduled operating shift.",
+      };
+      return {
+        headline: `No eligible patient for ${decision.resourceName}`,
+        summary: `${decision.resourceName} (${decision.resourceCode}) cannot accept a new patient right now because ${INELIGIBLE_LABELS[primary]}.`,
+        eligibilityChecksPassed: [],
+        factorLines: dedupedResourceBlockers.map(
+          (reason) =>
+            `${INELIGIBLE_LABELS[reason].replace(/^./, (c) => c.toUpperCase())}. ${secondaryNotes[reason] ?? ""}`.trim(),
+        ),
+        runnerUpComparison: null,
+      };
+    }
+
     const reasonsText =
       decision.noEligibleReasons.length > 0
         ? decision.noEligibleReasons
-            .slice(0, 4)
+            .slice(0, 3)
             .map((r) => INELIGIBLE_LABELS[r])
             .join("; ")
         : "no waiting tasks match this resource";
@@ -84,7 +131,7 @@ export function explainDecision(
       headline: `No eligible patient for ${decision.resourceName}`,
       summary: `FlowDesk did not recommend anyone for ${decision.resourceCode} (${reasonsText}).`,
       eligibilityChecksPassed: [],
-      factorLines: decision.noEligibleReasons.map(
+      factorLines: decision.noEligibleReasons.slice(0, 5).map(
         (reason) =>
           `Blocked by: ${INELIGIBLE_LABELS[reason]} (${decision.ineligibleCounts[reason] ?? 0} task(s))`,
       ),

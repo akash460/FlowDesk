@@ -310,6 +310,16 @@ describe("Pure Scheduling Engine (PRD 6 & 16.1)", () => {
     expect(pickNext(offShiftRes, [task], atMin(10), DEFAULT_SCHEDULING_POLICY).noEligibleReasons).toContain("RESOURCE_OFF_SHIFT");
     expect(pickNext(reservedRes, [task], atMin(10), DEFAULT_SCHEDULING_POLICY).noEligibleReasons).toContain("RESOURCE_RESERVED_CALLED");
     expect(pickNext(busyRes, [task], atMin(10), DEFAULT_SCHEDULING_POLICY).noEligibleReasons).toContain("RESOURCE_BUSY");
+
+    // Reserved resource explanation stays focused on the resource state without noisy task counts
+    const reservedExplain = pickNext(
+      makeResource({ status: "BUSY", reservedByCalledTaskId: "called-1" }),
+      [task],
+      atMin(10),
+      DEFAULT_SCHEDULING_POLICY,
+    ).explanation;
+    expect(reservedExplain.summary).toContain("reserved for a called patient");
+    expect(reservedExplain.factorLines.join(" ")).not.toContain("task(s)");
   });
 
   it("14, 15, 25, 33. no-show hold follows operational time, expires exactly at hold, and reconcile is idempotent", () => {
