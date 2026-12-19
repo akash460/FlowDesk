@@ -1,0 +1,17 @@
+title = "FlowDesk gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allowlist only documented fake placeholders in .env.example and hardcoding checker fixtures"
+paths = [
+  '''^\.env\.example$''',
+  '''^tests/unit/check-hardcoding\.test\.ts$''',
+]
+regexes = [
+  '''EXAMPLE_USER:EXAMPLE_PASSWORD''',
+  '''FAKE_CLERK_SECRET_KEY''',
+  '''EXAMPLE_CLERK_PUBLISHABLE_KEY''',
+  '''FAKE_EXAMPLE_PUBLIC_TOKEN_PEPPER_REPLACE_MIN_32_CHARS''',
+]

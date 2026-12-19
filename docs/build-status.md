@@ -23,11 +23,11 @@ Status labels: `PLANNED` | `IN PROGRESS` | `IMPLEMENTED` | `VERIFIED` | `PARTIAL
 | ID | Area | Requirement | Priority | Status | Evidence / Link |
 |---|---|---|---|---|---|
 | P0-01 | Planning | Audit PRD + PDF, create implementation plan & learning docs | P0 | VERIFIED | `docs/implementation-plan.md`, `INTERVIEW_GUIDE.md` |
-| P1-01 | Foundation | Next.js App Router, TS strict, Tailwind, UI primitives, ESLint, Vitest | P0 | PLANNED | `docs/learning-notes.md` |
-| P1-02 | Config | `src/lib/env.ts`, `.env.example`, dual clock, `policy.ts`, `logger.ts` | P0 | PLANNED | — |
-| P1-03 | Hygiene | `scripts/check-hardcoding.ts` + fixture tests + `.gitleaks.toml` | P1 | PLANNED | — |
-| P1-04 | DB | Prisma schema, enums, constraints, indexes, migrations | P0 | PLANNED | — |
-| P1-05 | Seed | Capacity sanity check + deterministic seed (500 visits, 12 doctors, 8 stations, 10 tests) + prod safety guard | P0 | PLANNED | — |
+| P1-01 | Foundation | Next.js App Router, TS strict, Tailwind, UI primitives, ESLint, Vitest | P0 | VERIFIED | `package.json`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.ts` |
+| P1-02 | Config | `src/lib/env.ts`, `.env.example`, dual clock, `policy.ts`, `logger.ts` | P0 | VERIFIED | `tests/unit/env.test.ts` (4/4), `tests/unit/clock.test.ts` (3/3) |
+| P1-03 | Hygiene | `scripts/check-hardcoding.ts` + fixture tests + `.gitleaks.toml` | P1 | VERIFIED | `tests/unit/check-hardcoding.test.ts` (6/6), 0 violations |
+| P1-04 | DB | Prisma schema, enums, constraints, indexes, migrations | P0 | VERIFIED | `prisma/migrations/20261219191603_init_flowdesk_schema/` applied to dev & test DBs |
+| P1-05 | Seed | Capacity sanity check + deterministic seed (500 visits, 12 doctors, 8 stations, 10 tests) + prod safety guard | P0 | VERIFIED | `docs/simulation-evidence.md` (STATION 90.7%, DOCTOR 91.4%), idempotency checked |
 | P2-01 | Engine | Pure eligibility, tiered priority, tie-breakers, resource matching, patient exclusivity, dependencies | P0 | PLANNED | — |
 | P2-02 | Engine | Multi-test smart routing, no-show hold, retained requeue credit, displacement credit, lazy `reconcile` | P0 | PLANNED | — |
 | P2-03 | Engine | Deterministic ETA range (E1–E11 + property tests) & structured explainability | P0 | PLANNED | — |
@@ -55,7 +55,8 @@ Status labels: `PLANNED` | `IN PROGRESS` | `IMPLEMENTED` | `VERIFIED` | `PARTIAL
 
 | Milestone | Commit | Message | Key Checks Executed | Result | Known Issues |
 |---|---|---|---|---|---|
-| Phase 0 | *(pending commit)* | `docs: add implementation plan and baseline tracking` | `git init -b main`, read full PRD & PDF, inspect toolchain | Pass | Local PG 16 service not currently running; Clerk/Neon credentials not supplied (dev stub + local PG strategy documented) |
+| Phase 0 | `92f55f1` | `docs: add implementation plan and baseline tracking` | `git init -b main`, read full PRD & PDF, inspect toolchain | Pass | Local PG 16 verified accepting connections in Phase 1; Clerk/Neon credentials not supplied |
+| Phase 1 | *(pending commit)* | `feat(db): initialize foundation, validated config, schema, and seed` | `prisma validate/generate/migrate deploy` (dev+test), `seed:capacity`, `seed:day-start` (x2), `test:unit` (13/13), `check:hardcoding` (0), `typecheck` (0), `lint` (0) | Pass | `npm install` reported 10 transitive audit findings (will inspect `npm audit --omit=dev` in Phase 6); pure engine unit tests next in Phase 2 |
 
 ---
 

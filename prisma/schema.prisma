@@ -1,0 +1,346 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum StaffRole {
+  RECEPTIONIST
+  DOCTOR
+  MANAGER
+}
+
+enum VisitType {
+  APPOINTMENT
+  WALK_IN
+}
+
+enum VisitStatus {
+  REGISTERED
+  CHECKED_IN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum StepStatus {
+  BLOCKED
+  WAITING
+  READY
+  CALLED
+  IN_PROGRESS
+  COMPLETED
+  NO_SHOW
+  CANCELLED
+  SKIPPED
+}
+
+enum ResourceCategory {
+  STATION
+  DOCTOR
+}
+
+enum ResourceStatus {
+  AVAILABLE
+  BUSY
+  DELAYED
+  DOWN
+  OFF_SHIFT
+}
+
+enum AssignmentState {
+  RESERVED
+  ACTIVE
+  COMPLETED
+  RELEASED
+  NO_SHOW_EXPIRED
+  CANCELLED
+}
+
+enum ClockMode {
+  REAL
+  DEMO
+}
+
+enum SimulationPolicy {
+  FIFO
+  FLOWDESK
+}
+
+model StaffUser {
+  id               String               @id @default(cuid())
+  clerkUserId      String               @unique
+  displayName      String
+  email            String               @unique
+  role             StaffRole
+  active           Boolean              @default(true)
+  canAssignUrgency Boolean              @default(false)
+  demoReviewer     Boolean              @default(false)
+  accessExpiresAt  DateTime?
+  doctorResourceId String?              @unique
+  doctorResource   Resource?            @relation("DoctorStaff", fields: [doctorResourceId], references: [id], onDelete: SetNull)
+  urgentSteps      VisitStep[]          @relation("UrgentAssignedBy")
+  approvals        ResourceAssignment[] @relation("AssignmentApprovedBy")
+  eventLogs        EventLog[]           @relation("EventActor")
+  policyUpdates    PolicyConfig[]       @relation("PolicyUpdatedBy")
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  @@index([role, active])
+}
+
+model TestType {
+  id                      String               @id @default(cuid())
+  code                    String               @unique
+  name                    String
+  resourceCategory        ResourceCategory
+  expectedDurationMinutes Int
+  description             String?
+  active                  Boolean              @default(true)
+  capabilities            ResourceCapability[]
+  visitSteps              VisitStep[]
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
+}
+
+model Resource {
+  id                String               @id @default(cuid())
+  code              String               @unique
+  name              String
+  category          ResourceCategory
+  specialtyOrZone   String
+  roomLabel         String
+  shiftStartMinute  Int
+  shiftEndMinute    Int
+  breakStartMinute  Int?
+  breakEndMinute    Int?
+  status            ResourceStatus       @default(AVAILABLE)
+  unavailableUntil  DateTime?
+  unavailableReason String?
+  version           Int                  @default(1)
+  simulationRunId   String?
+  capabilities      ResourceCapability[]
+  assignedSteps     VisitStep[]          @relation("StepAssignedResource")
+  assignments       ResourceAssignment[]
+  staffAccount      StaffUser?           @relation("DoctorStaff")
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  @@index([category, status])
+  @@index([simulationRunId])
+}
+
+model ResourceCapability {
+  id         String   @id @default(cuid())
+  resourceId String
+  testTypeId String
+  resource   Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  testType   TestType @relation(fields: [testTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([resourceId, testTypeId])
+  @@index([testTypeId])
+}
+
+model Patient {
+  id              String               @id @default(cuid())
+  publicCode      String               @unique
+  displayName     String
+  phone           String?
+  simulationRunId String?
+  visits          Visit[]
+  assignments     ResourceAssignment[]
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  @@index([simulationRunId])
+  @@index([displayName])
+}
+
+model Visit {
+  id                  String              @id @default(cuid())
+  publicRef           String              @unique
+  patientId           String
+  visitDay            String
+  type                VisitType
+  appointmentAt       DateTime?
+  arrivedAt           DateTime?
+  checkedInAt         DateTime?
+  convertedToWalkInAt DateTime?
+  status              VisitStatus         @default(REGISTERED)
+  cancelReason        String?
+  simulationRunId     String?
+  patient             Patient             @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  steps               VisitStep[]
+  statusTokens        PublicStatusToken[]
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  @@index([visitDay, status])
+  @@index([patientId])
+  @@index([type, appointmentAt])
+  @@index([simulationRunId])
+}
+
+model PublicStatusToken {
+  id        String    @id @default(cuid())
+  visitId   String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  visit     Visit     @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+
+  @@index([visitId, revokedAt])
+  @@index([expiresAt])
+}
+
+model VisitStep {
+  id                        String               @id @default(cuid())
+  visitId                   String
+  testTypeId                String
+  status                    StepStatus           @default(BLOCKED)
+  urgent                    Boolean              @default(false)
+  urgentById                String?
+  urgentReason              String?
+  urgentAt                  DateTime?
+  eligibleSince             DateTime?
+  calledAt                  DateTime?
+  noShowHoldExpiresAt       DateTime?
+  startedAt                 DateTime?
+  completedAt               DateTime?
+  actualDurationMinutes     Int?
+  assignedResourceId        String?
+  requeueCount              Int                  @default(0)
+  lastRequeuedAt            DateTime?
+  retainedCreditMinutes     Float                @default(0)
+  displacementCount         Int                  @default(0)
+  displacementCreditMinutes Float                @default(0)
+  earlyFitApproved          Boolean              @default(false)
+  skipOrCancelReason        String?
+  version                   Int                  @default(1)
+  simulationRunId           String?
+  visit                     Visit                @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  testType                  TestType             @relation(fields: [testTypeId], references: [id], onDelete: Restrict)
+  urgentBy                  StaffUser?           @relation("UrgentAssignedBy", fields: [urgentById], references: [id], onDelete: SetNull)
+  assignedResource          Resource?            @relation("StepAssignedResource", fields: [assignedResourceId], references: [id], onDelete: SetNull)
+  dependencies              StepDependency[]     @relation("DependentStep")
+  dependents                StepDependency[]     @relation("PredecessorStep")
+  assignments               ResourceAssignment[]
+  createdAt                 DateTime             @default(now())
+  updatedAt                 DateTime             @updatedAt
+
+  @@index([status, eligibleSince])
+  @@index([visitId])
+  @@index([testTypeId, status, completedAt])
+  @@index([assignedResourceId, status])
+  @@index([simulationRunId])
+}
+
+model StepDependency {
+  id              String    @id @default(cuid())
+  visitStepId     String
+  dependsOnStepId String
+  visitStep       VisitStep @relation("DependentStep", fields: [visitStepId], references: [id], onDelete: Cascade)
+  dependsOnStep   VisitStep @relation("PredecessorStep", fields: [dependsOnStepId], references: [id], onDelete: Cascade)
+
+  @@unique([visitStepId, dependsOnStepId])
+  @@index([dependsOnStepId])
+}
+
+model ResourceAssignment {
+  id              String          @id @default(cuid())
+  visitStepId     String
+  resourceId      String
+  patientId       String
+  state           AssignmentState
+  assignedAt      DateTime
+  startedAt       DateTime?
+  releasedAt      DateTime?
+  approvedById    String?
+  overrideReason  String?
+  version         Int             @default(1)
+  simulationRunId String?
+  visitStep       VisitStep       @relation(fields: [visitStepId], references: [id], onDelete: Restrict)
+  resource        Resource        @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+  patient         Patient         @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  approvedBy      StaffUser?      @relation("AssignmentApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([resourceId, state])
+  @@index([visitStepId, state])
+  @@index([patientId, state])
+  @@index([simulationRunId])
+}
+
+model EventLog {
+  id              String     @id @default(cuid())
+  actorId         String?
+  actorRole       String?
+  entityType      String
+  entityId        String
+  eventType       String
+  reason          String?
+  metadata        Json?
+  occurredAt      DateTime
+  recordedAt      DateTime   @default(now())
+  simulationRunId String?
+  actor           StaffUser? @relation("EventActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([recordedAt, id])
+  @@index([entityType, entityId])
+  @@index([simulationRunId])
+  @@index([eventType, occurredAt])
+}
+
+model PolicyConfig {
+  id            String     @id @default(cuid())
+  key           String     @unique
+  policyVersion String
+  values        Json
+  updatedById   String?
+  updatedBy     StaffUser? @relation("PolicyUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+}
+
+model SimulationState {
+  id           String    @id @default(cuid())
+  key          String    @unique
+  mode         ClockMode @default(REAL)
+  dayKey       String
+  simulatedAt  DateTime?
+  activeRunId  String?
+  snapshotName String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model SimulationRun {
+  id             String           @id @default(cuid())
+  scenarioName   String
+  seed           String
+  policy         SimulationPolicy
+  policyVersion  String
+  simulatedStart DateTime
+  simulatedEnd   DateTime
+  summary        Json
+  config         Json
+  createdAt      DateTime         @default(now())
+
+  @@index([scenarioName, createdAt])
+}
+
+model RateLimitBucket {
+  id          String   @id @default(cuid())
+  bucketKey   String   @unique
+  windowStart DateTime
+  count       Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  @@index([windowStart])
+}
