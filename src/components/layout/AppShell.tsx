@@ -246,24 +246,24 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-xs sm:px-6">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-xs sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setDrawerOpen(true)}
-              className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden"
+              className="shrink-0 rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-slate-500">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="hidden truncate text-xs font-medium text-slate-500 sm:inline">
                 Diagnostic Centre Ops
               </span>
               {demoMode ? (
                 <Badge tone="amber">
                   <Clock className="h-3 w-3" />
-                  DEMO · Fictional Data
+                  DEMO · Fictional
                 </Badge>
               ) : null}
             </div>

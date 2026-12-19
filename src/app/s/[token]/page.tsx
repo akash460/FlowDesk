@@ -143,9 +143,9 @@ export default function PatientPublicStatusPage({
           )}
         </div>
 
-        <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-slate-400">
+        <p className="flex items-center justify-center gap-1.5 px-2 text-center text-[11px] leading-snug text-slate-400">
           <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-          Read-only privacy-minimised view. No personal or clinical data shown.
+          <span>Read-only privacy-minimised view. No personal or clinical data shown.</span>
         </p>
       </div>
     </div>

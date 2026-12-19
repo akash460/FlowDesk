@@ -162,9 +162,10 @@ export function recommendPatientOrder(
   if (!currentlyActive && sortedStartable.length > 0) {
     const first = sortedStartable[0]!;
     first.status = "RECOMMENDED_NEXT";
+    // Never direct a WAITING patient to walk into a room before reception formally calls them.
     first.instructionText =
       first.estimatedWaitToStartMinutes <= 0 && first.selectedResourceRoomLabel
-        ? `Go to ${first.testTypeName}, ${first.selectedResourceRoomLabel} now`
+        ? `Please wait to be called — next step is ${first.testTypeName} (${first.selectedResourceRoomLabel})`
         : `Please wait here, ${first.testTypeName} is next`;
   }
 

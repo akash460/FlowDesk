@@ -407,7 +407,7 @@ export default function LiveQueuePage() {
 
         {/* SIGNATURE FEATURE: Why This Patient Next? */}
         <Card className="border-blue-200/80 bg-gradient-to-br from-white to-blue-50/40 lg:col-span-7">
-          <CardHeader>
+          <CardHeader className="flex-wrap">
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white">
                 <Sparkles className="h-3.5 w-3.5" />
@@ -592,6 +592,21 @@ export default function LiveQueuePage() {
             />
             Urgent only
           </label>
+          {filterTest || filterStatus || filterVisitType || prolongedOnly || urgentOnly ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setFilterTest("");
+                setFilterStatus("");
+                setFilterVisitType("");
+                setProlongedOnly(false);
+                setUrgentOnly(false);
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -603,6 +618,21 @@ export default function LiveQueuePage() {
               <EmptyState
                 title="No tasks match current filters"
                 description="Clear filters or check Chaos Panel / Patients to add visits."
+                action={
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setFilterTest("");
+                      setFilterStatus("");
+                      setFilterVisitType("");
+                      setProlongedOnly(false);
+                      setUrgentOnly(false);
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                }
               />
             </div>
           ) : (
@@ -621,7 +651,7 @@ export default function LiveQueuePage() {
               <tbody className="divide-y divide-slate-100">
                 {data.rows.map((row) => (
                   <tr key={row.stepId} className="hover:bg-slate-50/60">
-                    <td className="px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-3">
                       <p className="font-mono text-xs font-semibold text-slate-900">
                         {row.patientPublicCode}
                       </p>
@@ -633,9 +663,9 @@ export default function LiveQueuePage() {
                         <p className="text-[11px] text-amber-700">
                           Waiting on {row.dependencyPendingCount} prerequisite(s)
                         </p>
-                      ) : row.nextStepInstruction ? (
-                        <p className="max-w-[240px] truncate text-[11px] text-slate-500">
-                          {row.nextStepInstruction}
+                      ) : row.status === "CALLED" || row.status === "IN_PROGRESS" ? (
+                        <p className="max-w-[240px] truncate text-[11px] text-teal-700">
+                          {row.nextStepInstruction ?? `Assigned to ${row.assignedResourceName ?? "resource"}`}
                         </p>
                       ) : null}
                     </td>

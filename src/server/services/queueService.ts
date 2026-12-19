@@ -350,7 +350,7 @@ export async function getQueueOverviewForStaff(
     }),
     recommendations,
     rows: filteredRows,
-    totalMatching: targetTasks.length,
+    totalMatching: filters.prolongedOnly ? filteredRows.length : targetTasks.length,
   };
 }
 

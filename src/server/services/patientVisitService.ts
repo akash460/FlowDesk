@@ -109,6 +109,11 @@ export async function listPatients(params: {
               include: { testType: true },
               orderBy: { createdAt: "asc" },
             },
+            statusTokens: {
+              where: { revokedAt: null },
+              select: { id: true },
+              take: 1,
+            },
           },
         },
       },

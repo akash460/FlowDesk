@@ -150,7 +150,7 @@ export default function OverviewPage() {
             accent: "text-teal-700 bg-teal-50",
           },
           {
-            label: "Avg / Longest wait",
+            label: "Avg eligible wait",
             value: `${k.avgCurrentWaitMinutes}m`,
             sub: `Longest eligible wait: ${k.longestCurrentWaitMinutes}m`,
             icon: AlertTriangle,

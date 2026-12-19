@@ -37,6 +37,7 @@ interface VisitSummary {
   appointmentAt: string | null;
   checkedInAt: string | null;
   steps: VisitStepSummary[];
+  statusTokens?: Array<{ id: string }>;
 }
 
 interface PatientItem {
@@ -201,6 +202,7 @@ export default function PatientsPage() {
       expiresAt: string;
     };
     setTokenModal(data);
+    await load();
   };
 
   const handleRevokeToken = async (visitId: string) => {
@@ -212,6 +214,7 @@ export default function PatientsPage() {
       return;
     }
     setToast({ kind: "success", message: "Status link revoked (old link now returns 404)." });
+    await load();
   };
 
   return (
@@ -353,7 +356,13 @@ export default function PatientsPage() {
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  title="Revoke active status link"
+                                  disabled={!v.statusTokens || v.statusTokens.length === 0}
+                                  aria-label="Revoke active status link"
+                                  title={
+                                    v.statusTokens && v.statusTokens.length > 0
+                                      ? "Revoke active status link"
+                                      : "No active status link to revoke"
+                                  }
                                   onClick={() => void handleRevokeToken(v.id)}
                                 >
                                   <Trash2 className="h-3 w-3 text-rose-500" />

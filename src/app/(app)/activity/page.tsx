@@ -132,6 +132,7 @@ export default function ActivityPage() {
                           <Button
                             size="sm"
                             variant="ghost"
+                            aria-label={isExpanded ? "Collapse event details" : "Expand event details"}
                             onClick={() => setExpandedId(isExpanded ? null : ev.id)}
                           >
                             {isExpanded ? (
