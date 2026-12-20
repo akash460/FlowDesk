@@ -27,7 +27,7 @@ import {
   type RankedCandidate,
 } from "@/lib/engine";
 import { ApiError } from "@/lib/security/http";
-import { loadEngineSnapshot } from "@/server/domain-mappers";
+import { loadActivePolicy, loadEngineSnapshot } from "@/server/domain-mappers";
 import { runLazyReconcile, reconcileInTransaction } from "./reconcileService";
 
 export interface QueueRowView {
@@ -771,7 +771,7 @@ export async function markStepNoShow(
       );
     }
 
-    const { policy } = await loadEngineSnapshot(tx, context.dayKey);
+    const policy = await loadActivePolicy(tx);
     const holdExpiresAt =
       existing.noShowHoldExpiresAt ??
       new Date(existing.calledAt.getTime() + policy.noShowHoldMinutes * 60_000);
@@ -849,7 +849,7 @@ export async function requeueNoShowStep(
       );
     }
 
-    const { policy } = await loadEngineSnapshot(tx, context.dayKey);
+    const policy = await loadActivePolicy(tx);
     const priorWaitMinutes =
       existing.eligibleSince && existing.calledAt
         ? Math.max(

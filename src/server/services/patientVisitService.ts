@@ -11,7 +11,7 @@ import {
 import { getEnv } from "@/lib/env";
 import { ApiError } from "@/lib/security/http";
 import { generatePublicToken, hashPublicToken } from "@/lib/security/tokens";
-import { loadEngineSnapshot } from "@/server/domain-mappers";
+import { loadActivePolicy, loadEngineSnapshot } from "@/server/domain-mappers";
 import { getOperationalContext } from "./clockService";
 import { runLazyReconcile } from "./reconcileService";
 
@@ -339,7 +339,7 @@ export async function checkInVisit(
       );
     }
 
-    const { policy } = await loadEngineSnapshot(tx, context.dayKey);
+    const policy = await loadActivePolicy(tx);
     const isLate =
       visit.type === VisitType.APPOINTMENT &&
       visit.appointmentAt !== null &&

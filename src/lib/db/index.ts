@@ -15,6 +15,10 @@ export function getDb(): PrismaClient {
         },
       },
       log: env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
+      transactionOptions: {
+        maxWait: 10_000,
+        timeout: 25_000,
+      },
     });
   }
   return globalForPrisma.prisma;

@@ -1,10 +1,11 @@
-import type {
-  Resource,
-  ResourceCapability,
-  StepDependency,
-  TestType,
-  Visit,
-  VisitStep,
+import {
+  Prisma,
+  type Resource,
+  type ResourceCapability,
+  type StepDependency,
+  type TestType,
+  type Visit,
+  type VisitStep,
 } from "@prisma/client";
 import { makeIstInstant } from "@/lib/clock";
 import {
@@ -154,28 +155,43 @@ export async function loadDurationStats(
   policy: SchedulingPolicy,
   simulationRunId?: string | null,
 ): Promise<DurationStatsMap> {
-  const testTypes = await db.testType.findMany({ select: { id: true } });
+  const runFilter =
+    simulationRunId === undefined
+      ? Prisma.empty
+      : simulationRunId === null
+        ? Prisma.sql`AND "simulationRunId" IS NULL`
+        : Prisma.sql`AND "simulationRunId" = ${simulationRunId}`;
+
+  // Single parameterized window query replaces per-testType N+1 round-trips.
+  const rows = await db.$queryRaw<
+    Array<{ testTypeId: string; actualDurationMinutes: number }>
+  >(Prisma.sql`
+    SELECT "testTypeId", "actualDurationMinutes"
+    FROM (
+      SELECT
+        "testTypeId",
+        "actualDurationMinutes",
+        ROW_NUMBER() OVER (
+          PARTITION BY "testTypeId"
+          ORDER BY "completedAt" DESC NULLS LAST, "id" DESC
+        ) AS rn
+      FROM "VisitStep"
+      WHERE "status" = 'COMPLETED'
+        AND "actualDurationMinutes" IS NOT NULL
+        AND "actualDurationMinutes" > 0
+        ${runFilter}
+    ) ranked
+    WHERE rn <= ${policy.rollingDurationWindow}
+    ORDER BY "testTypeId" ASC, rn DESC
+  `);
+
   const map: Record<string, number[]> = {};
-
-  for (const tt of testTypes) {
-    const recent = await db.visitStep.findMany({
-      where: {
-        testTypeId: tt.id,
-        status: "COMPLETED",
-        actualDurationMinutes: { not: null },
-        ...(simulationRunId !== undefined ? { simulationRunId } : {}),
-      },
-      orderBy: { completedAt: "desc" },
-      take: policy.rollingDurationWindow,
-      select: { actualDurationMinutes: true },
-    });
-    // Reverse so oldest->newest matches slice(-window)
-    map[tt.id] = recent
-      .map((r) => r.actualDurationMinutes)
-      .filter((v): v is number => v !== null && v > 0)
-      .reverse();
+  for (const row of rows) {
+    if (!map[row.testTypeId]) {
+      map[row.testTypeId] = [];
+    }
+    map[row.testTypeId]!.push(Number(row.actualDurationMinutes));
   }
-
   return map;
 }
 
@@ -183,6 +199,7 @@ export async function loadEngineSnapshot(
   db: DbClient | DbTransactionClient,
   dayKey: string,
   demoRunFilter?: string | null,
+  options?: { includeDurationStats?: boolean },
 ): Promise<{
   policy: SchedulingPolicy;
   engineResources: EngineResource[];
@@ -191,32 +208,35 @@ export async function loadEngineSnapshot(
   rawSteps: StepWithRelations[];
   durationStats: DurationStatsMap;
 }> {
-  const policy = await loadActivePolicy(db);
-  const rawResources = await db.resource.findMany({
-    include: { capabilities: true },
-    orderBy: { code: "asc" },
-  });
+  const includeDurationStats = options?.includeDurationStats ?? true;
 
-  const rawSteps = await db.visitStep.findMany({
-    where: {
-      visit: {
-        visitDay: dayKey,
-        ...(demoRunFilter ? { simulationRunId: demoRunFilter } : {}),
-      },
-    },
-    include: {
-      visit: {
-        include: {
-          patient: {
-            select: { id: true, publicCode: true },
-          },
+  const [policy, rawResources, rawSteps] = await Promise.all([
+    loadActivePolicy(db),
+    db.resource.findMany({
+      include: { capabilities: true },
+      orderBy: { code: "asc" },
+    }),
+    db.visitStep.findMany({
+      where: {
+        visit: {
+          visitDay: dayKey,
+          ...(demoRunFilter ? { simulationRunId: demoRunFilter } : {}),
         },
       },
-      testType: true,
-      dependencies: true,
-    },
-    orderBy: { id: "asc" },
-  });
+      include: {
+        visit: {
+          include: {
+            patient: {
+              select: { id: true, publicCode: true },
+            },
+          },
+        },
+        testType: true,
+        dependencies: true,
+      },
+      orderBy: { id: "asc" },
+    }),
+  ]);
 
   const activeByRes = new Map<string, VisitStep>();
   const calledByRes = new Map<string, VisitStep>();
@@ -237,7 +257,9 @@ export async function loadEngineSnapshot(
     mapResourceToEngine(r, dayKey, activeByRes, calledByRes),
   );
   const engineTasks = rawSteps.map((s) => mapStepToEngineTask(s, completedIds));
-  const durationStats = await loadDurationStats(db, policy, demoRunFilter);
+  const durationStats = includeDurationStats
+    ? await loadDurationStats(db, policy, demoRunFilter)
+    : {};
 
   return {
     policy,

@@ -17,6 +17,7 @@ export async function reconcileInTransaction(
     tx,
     context.dayKey,
     context.mode === "DEMO" ? context.activeRunId : undefined,
+    { includeDurationStats: false },
   );
 
   const result = reconcileState(
@@ -153,6 +154,23 @@ export async function runLazyReconcile(
   db: DbClient = getDb(),
 ): Promise<{ context: OperationalClockContext; transitionsApplied: number }> {
   const context = await getOperationalContext(db);
+  // Pre-check outside a transaction to avoid holding PgBouncer/Neon connections open on read-only requests.
+  const preCheck = await loadEngineSnapshot(
+    db,
+    context.dayKey,
+    context.mode === "DEMO" ? context.activeRunId : undefined,
+    { includeDurationStats: false },
+  );
+  const preview = reconcileState(
+    preCheck.engineTasks,
+    preCheck.engineResources,
+    context.operationalNow.getTime(),
+    preCheck.policy,
+  );
+  if (preview.transitions.length === 0) {
+    return { context, transitionsApplied: 0 };
+  }
+
   const transitionsApplied = await db.$transaction((tx) =>
     reconcileInTransaction(tx, context),
   );
