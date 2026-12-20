@@ -41,3 +41,11 @@ Thumbs.db
 # Misc
 /.vercel
 /tmp
+
+# Personal study notes & internal assessment source files (kept local only)
+/INTERVIEW_GUIDE.md
+/PRODUCT_PRD .md
+/The-Intelligent-Queue.pdf
+/docs/learning-notes.md
+/docs/change-playbook.md
+/docs/demo-script.md

@@ -87,7 +87,6 @@ All scheduling thresholds live in `src/lib/engine/policy.ts` (`DEFAULT_SCHEDULIN
 
 ## Documentation Map
 
-- [`INTERVIEW_GUIDE.md`](INTERVIEW_GUIDE.md) — candidate study handbook & Q&A
 - [`docs/implementation-plan.md`](docs/implementation-plan.md) — phased build plan & alignment audit
 - [`docs/build-status.md`](docs/build-status.md) — verification matrix, commit hashes, known limits
 - [`docs/solution-design.md`](docs/solution-design.md) — problem framing, challenged assumptions, trade-offs
@@ -98,13 +97,10 @@ All scheduling thresholds live in `src/lib/engine/policy.ts` (`DEFAULT_SCHEDULIN
 - [`docs/security.md`](docs/security.md) — threat model, controls, honest limitations
 - [`docs/operations.md`](docs/operations.md) — deployment, migration, backup, secret rotation
 - [`docs/configuration.md`](docs/configuration.md) — every policy & env setting
-- [`docs/change-playbook.md`](docs/change-playbook.md) — 3 rehearsed live-change exercises
-- [`docs/demo-script.md`](docs/demo-script.md) — 3–5 minute demo recording script
 - [`docs/development-process.md`](docs/development-process.md) — multi-tool workflow (ChatGPT → Claude → Antigravity → manual QA)
 - [`docs/reflection.md`](docs/reflection.md) — assessment reflection answers
-- [`docs/learning-notes.md`](docs/learning-notes.md) — Hinglish & English explain-as-you-build journal
 - [`docs/decision-log.md`](docs/decision-log.md) — architecture decision records
 
 ## AI-Usage Disclosure
 
-FlowDesk followed a structured, transparent multi-tool workflow (detailed in [`docs/development-process.md`](docs/development-process.md)): ChatGPT and Claude were used iteratively across 5–6 review rounds to shape and refine `PRODUCT_PRD .md` (v3.2), and Antigravity assisted with implementation, automated testing, and browser QA. The developer personally tested the running app, flagged real bugs (such as the dev CSP hydration freeze and non-technical UX/copy issues), drove the minimal light redesign, and verified all reported metrics against real test runs. Unverified items (e.g., live Clerk OAuth and Neon cloud deployment) are disclosed explicitly in `docs/build-status.md` and `docs/security.md`.
+FlowDesk followed a structured, transparent multi-tool workflow (detailed in [`docs/development-process.md`](docs/development-process.md)): ChatGPT and Claude were used iteratively across 5–6 review rounds to shape and refine the product requirements (v3.2), and Antigravity assisted with implementation, automated testing, and browser QA. The developer personally tested the running app, flagged real bugs (such as the dev CSP hydration freeze and non-technical UX/copy issues), drove the minimal light redesign, and verified all reported metrics against real test runs. Unverified items (e.g., live Clerk OAuth and Neon cloud deployment) are disclosed explicitly in `docs/build-status.md` and `docs/security.md`.

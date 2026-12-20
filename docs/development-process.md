@@ -40,6 +40,6 @@ This document tracks **how FlowDesk actually evolved** from the open-ended asses
 
 ## 4. What Remains for You to Review Personally Before Submitting
 - Walk through the redesigned screens once in your own browser (`npm run dev`).
-- Record the 3–5 minute demo video following [demo-script.md](demo-script.md).
+- Record the 3–5 minute demo video covering key patient-flow scenarios and roles.
 - Decide whether you want to submit the local reproducible setup or deploy to Vercel + Neon + Clerk (with `DEV_AUTH_STUB="false"`).
-- Review [INTERVIEW_GUIDE.md](../INTERVIEW_GUIDE.md) and practice one live change from [change-playbook.md](change-playbook.md).
+- Review the core engine, API approval transaction, and one live-change walkthrough before the technical discussion.
