@@ -1,5 +1,7 @@
+import crypto from "node:crypto";
 import {
   ClockMode,
+  Prisma,
   PrismaClient,
   ResourceCategory,
   ResourceStatus,
@@ -51,13 +53,13 @@ export async function runSeed(snapshot: "day-start" | "midday"): Promise<void> {
   const operationalAnchor = minuteOfDayToDate(DEMO_DAY_KEY, anchorMinute);
 
   // Clean existing rows tagged with the baseline demo run ID only (isolated reset safety).
-  await prisma.$transaction(async (tx) => {
-    await tx.eventLog.deleteMany({ where: { simulationRunId: DEMO_RUN_ID } });
-    await tx.resourceAssignment.deleteMany({ where: { simulationRunId: DEMO_RUN_ID } });
-    await tx.visitStep.deleteMany({ where: { simulationRunId: DEMO_RUN_ID } });
-    await tx.visit.deleteMany({ where: { simulationRunId: DEMO_RUN_ID } });
-    await tx.patient.deleteMany({ where: { simulationRunId: DEMO_RUN_ID } });
-  });
+  await prisma.$transaction([
+    prisma.eventLog.deleteMany({ where: { simulationRunId: DEMO_RUN_ID } }),
+    prisma.resourceAssignment.deleteMany({ where: { simulationRunId: DEMO_RUN_ID } }),
+    prisma.visitStep.deleteMany({ where: { simulationRunId: DEMO_RUN_ID } }),
+    prisma.visit.deleteMany({ where: { simulationRunId: DEMO_RUN_ID } }),
+    prisma.patient.deleteMany({ where: { simulationRunId: DEMO_RUN_ID } }),
+  ]);
 
   // Upsert 10 fictional test types
   const testTypeIdByCode = new Map<string, string>();
@@ -279,14 +281,19 @@ export async function runSeed(snapshot: "day-start" | "midday"): Promise<void> {
 
   let completedHistoryCount = 0;
 
+  const patientRows: Prisma.PatientCreateManyInput[] = [];
+  const visitRows: Prisma.VisitCreateManyInput[] = [];
+  const visitStepRows: Prisma.VisitStepCreateManyInput[] = [];
+  const stepDepRows: Prisma.StepDependencyCreateManyInput[] = [];
+
   for (const v of dataset.visits) {
-    const patient = await prisma.patient.create({
-      data: {
-        publicCode: v.patientPublicCode,
-        displayName: v.displayName,
-        phone: v.phone,
-        simulationRunId: DEMO_RUN_ID,
-      },
+    const patientId = crypto.randomUUID();
+    patientRows.push({
+      id: patientId,
+      publicCode: v.patientPublicCode,
+      displayName: v.displayName,
+      phone: v.phone,
+      simulationRunId: DEMO_RUN_ID,
     });
 
     const isOpeningCohort = v.patientIndex < 20;
@@ -313,18 +320,18 @@ export async function runSeed(snapshot: "day-start" | "midday"): Promise<void> {
         ? VisitStatus.CHECKED_IN
         : VisitStatus.REGISTERED;
 
-    const visit = await prisma.visit.create({
-      data: {
-        publicRef: v.visitPublicRef,
-        patientId: patient.id,
-        visitDay: DEMO_DAY_KEY,
-        type: v.type === "APPOINTMENT" ? VisitType.APPOINTMENT : VisitType.WALK_IN,
-        appointmentAt,
-        arrivedAt: checkedInAt,
-        checkedInAt,
-        status: visitStatus,
-        simulationRunId: DEMO_RUN_ID,
-      },
+    const visitId = crypto.randomUUID();
+    visitRows.push({
+      id: visitId,
+      publicRef: v.visitPublicRef,
+      patientId,
+      visitDay: DEMO_DAY_KEY,
+      type: v.type === "APPOINTMENT" ? VisitType.APPOINTMENT : VisitType.WALK_IN,
+      appointmentAt,
+      arrivedAt: checkedInAt,
+      checkedInAt,
+      status: visitStatus,
+      simulationRunId: DEMO_RUN_ID,
     });
 
     const stepIdByLocalKey = new Map<string, string>();
@@ -332,6 +339,7 @@ export async function runSeed(snapshot: "day-start" | "midday"): Promise<void> {
       const testTypeId = testTypeIdByCode.get(step.testTypeCode)!;
       const expectedMin = testExpectedMap.get(step.testTypeCode) ?? 10;
       const hasDeps = step.dependsOnKeys.length > 0;
+      const stepId = crypto.randomUUID();
 
       if (isMiddayHistorical) {
         // Deterministic spread around expected duration (e.g., 80%–125%)
@@ -349,36 +357,34 @@ export async function runSeed(snapshot: "day-start" | "midday"): Promise<void> {
             ? resPool[v.patientIndex % resPool.length] ?? null
             : null;
 
-        const created = await prisma.visitStep.create({
-          data: {
-            visitId: visit.id,
-            testTypeId,
-            status: StepStatus.COMPLETED,
-            eligibleSince: checkedInAt,
-            startedAt,
-            completedAt,
-            actualDurationMinutes: actualMin,
-            assignedResourceId: chosenResId,
-            simulationRunId: DEMO_RUN_ID,
-          },
+        visitStepRows.push({
+          id: stepId,
+          visitId,
+          testTypeId,
+          status: StepStatus.COMPLETED,
+          eligibleSince: checkedInAt,
+          startedAt,
+          completedAt,
+          actualDurationMinutes: actualMin,
+          assignedResourceId: chosenResId,
+          simulationRunId: DEMO_RUN_ID,
         });
-        stepIdByLocalKey.set(step.localKey, created.id);
+        stepIdByLocalKey.set(step.localKey, stepId);
         completedHistoryCount += 1;
       } else {
         const status =
           !checkedInAt || hasDeps ? StepStatus.BLOCKED : StepStatus.READY;
         const eligibleSince = checkedInAt && !hasDeps ? checkedInAt : null;
 
-        const created = await prisma.visitStep.create({
-          data: {
-            visitId: visit.id,
-            testTypeId,
-            status,
-            eligibleSince,
-            simulationRunId: DEMO_RUN_ID,
-          },
+        visitStepRows.push({
+          id: stepId,
+          visitId,
+          testTypeId,
+          status,
+          eligibleSince,
+          simulationRunId: DEMO_RUN_ID,
         });
-        stepIdByLocalKey.set(step.localKey, created.id);
+        stepIdByLocalKey.set(step.localKey, stepId);
       }
     }
 
@@ -387,15 +393,21 @@ export async function runSeed(snapshot: "day-start" | "midday"): Promise<void> {
       const dependentId = stepIdByLocalKey.get(step.localKey)!;
       for (const depKey of step.dependsOnKeys) {
         const predId = stepIdByLocalKey.get(depKey)!;
-        await prisma.stepDependency.create({
-          data: {
-            visitStepId: dependentId,
-            dependsOnStepId: predId,
-          },
+        stepDepRows.push({
+          visitStepId: dependentId,
+          dependsOnStepId: predId,
         });
       }
     }
   }
+
+  // Bulk insert in dependency order (4 round-trips instead of ~2,500 sequential queries).
+  await prisma.$transaction([
+    prisma.patient.createMany({ data: patientRows }),
+    prisma.visit.createMany({ data: visitRows }),
+    prisma.visitStep.createMany({ data: visitStepRows }),
+    prisma.stepDependency.createMany({ data: stepDepRows }),
+  ]);
 
   // Record one illustrative historical outage event in midday snapshot so insights reflect real events
   if (snapshot === "midday") {
@@ -427,7 +439,10 @@ export async function runSeed(snapshot: "day-start" | "midday"): Promise<void> {
       entityType: "SimulationState",
       entityId: "default",
       eventType: "BASELINE_SEEDED",
-      reason: `Loaded deterministic fictional snapshot: ${snapshot}`,
+      reason:
+        snapshot === "midday"
+          ? "Sample midday clinic state loaded"
+          : "Sample clinic day ready (8:00 AM)",
       metadata: {
         seed: SEED_STRING,
         snapshot,
