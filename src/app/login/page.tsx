@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Activity, AlertCircle, Shield, UserCheck } from "lucide-react";
+import { Activity, AlertCircle, UserCheck } from "lucide-react";
+import { ClerkSignInBox } from "@/components/auth/ClerkSignInBox";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -175,21 +176,7 @@ export default function LoginPage() {
               </p>
             </div>
           ) : (
-            <div className="flex flex-col items-center py-6 text-center">
-              <Shield className="h-8 w-8 text-blue-600" />
-              <h2 className="mt-3 text-[15px] font-semibold text-slate-900">
-                Staff Sign-In Required
-              </h2>
-              <p className="mt-1.5 max-w-sm text-[13px] text-slate-600">
-                Please sign in with the invitation link provided by your clinic administrator.
-              </p>
-              <Link
-                href="/"
-                className="mt-5 rounded-xl border border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Back to home
-              </Link>
-            </div>
+            <ClerkSignInBox />
           )}
         </CardContent>
       </Card>

@@ -100,7 +100,7 @@ function friendlyRole(role: "RECEPTIONIST" | "DOCTOR" | "MANAGER"): string {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { staff, demoMode, loading, error, refreshStaff, signOut } = useStaff();
+  const { staff, demoMode, loading, error, accessDenied, refreshStaff, signOut } = useStaff();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   if (loading) {
@@ -115,6 +115,32 @@ export function AppShell({ children }: { children: ReactNode }) {
     return (
       <div className="mx-auto max-w-lg p-8">
         <ErrorBanner message={error} onRetry={() => void refreshStaff()} />
+      </div>
+    );
+  }
+
+  if (accessDenied) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f8fafc] p-6">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
+          <h1 className="text-lg font-semibold text-slate-900">
+            Access not enabled yet
+          </h1>
+          <p className="mt-2 text-[13.5px] leading-relaxed text-slate-600">
+            {accessDenied}
+          </p>
+          <p className="mt-2 text-xs text-slate-500">
+            Please ask the clinic admin for a FlowDesk invitation with a staff or demo reviewer role.
+          </p>
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+          >
+            <LogOut className="h-4 w-4" />
+            Sign out
+          </button>
+        </div>
       </div>
     );
   }

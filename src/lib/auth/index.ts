@@ -1,10 +1,11 @@
 import { cookies } from "next/headers";
-import { auth } from "@clerk/nextjs/server";
+import { auth, clerkClient } from "@clerk/nextjs/server";
 import type { StaffRole, StaffUser } from "@prisma/client";
 import { wallClockNow } from "@/lib/clock";
 import { getDb } from "@/lib/db";
-import { isDemoModeEnabled, isDevAuthStubEnabled } from "@/lib/env";
+import { getEnv, isDemoModeEnabled, isDevAuthStubEnabled } from "@/lib/env";
 import { ApiError } from "@/lib/security/http";
+import { parseTrustedInviteMetadata } from "./provisioning";
 
 export const DEV_AUTH_COOKIE_NAME = "flowdesk_dev_staff_id";
 
@@ -72,13 +73,98 @@ export async function resolveClerkUserId(): Promise<string | null> {
   return session.userId ?? null;
 }
 
+async function tryAutoProvisionFromTrustedInvite(
+  clerkUserId: string,
+): Promise<StaffUser | null> {
+  if (isDevAuthStubEnabled()) return null;
+
+  const client = await clerkClient();
+  const clerkUser = await client.users.getUser(clerkUserId);
+  const env = getEnv();
+  const nowWall = wallClockNow();
+  const plan = parseTrustedInviteMetadata(
+    clerkUser.publicMetadata,
+    env.REVIEWER_ACCESS_TTL_DAYS,
+    nowWall,
+  );
+  if (!plan) {
+    return null;
+  }
+
+  const primaryEmail =
+    clerkUser.emailAddresses.find(
+      (e) => e.id === clerkUser.primaryEmailAddressId,
+    )?.emailAddress ??
+    clerkUser.emailAddresses[0]?.emailAddress ??
+    `${clerkUserId}@clerk.invalid`;
+
+  const displayName =
+    [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ").trim() ||
+    primaryEmail.split("@")[0] ||
+    "Invited Staff";
+
+  const db = getDb();
+  let doctorResourceId: string | null = null;
+  if (plan.role === "DOCTOR" && plan.doctorCode) {
+    const res = await db.resource.findUnique({
+      where: { code: plan.doctorCode },
+      select: { id: true },
+    });
+    doctorResourceId = res?.id ?? null;
+  }
+
+  // Wrap in transaction with upsert so simultaneous first requests cannot conflict.
+  return db.$transaction(async (tx) => {
+    const existing = await tx.staffUser.findUnique({ where: { clerkUserId } });
+    if (existing) return existing;
+
+    const created = await tx.staffUser.create({
+      data: {
+        clerkUserId,
+        displayName,
+        email: primaryEmail,
+        role: plan.role,
+        active: true,
+        canAssignUrgency: plan.canAssignUrgency,
+        demoReviewer: plan.demoReviewer,
+        accessExpiresAt: plan.accessExpiresAt,
+        doctorResourceId,
+      },
+    });
+
+    await tx.eventLog.create({
+      data: {
+        actorId: created.id,
+        actorRole: created.role,
+        entityType: "StaffUser",
+        entityId: created.id,
+        eventType: "STAFF_AUTO_PROVISIONED_FROM_INVITE",
+        reason: "Provisioned on first sign-in from trusted Clerk publicMetadata",
+        metadata: {
+          role: created.role,
+          demoReviewer: created.demoReviewer,
+          canAssignUrgency: created.canAssignUrgency,
+          accessExpiresAt: created.accessExpiresAt?.toISOString() ?? null,
+        },
+        occurredAt: nowWall,
+        simulationRunId: null,
+      },
+    });
+
+    return created;
+  });
+}
+
 export async function requireStaff(): Promise<AuthenticatedStaff> {
   const clerkUserId = await resolveClerkUserId();
   if (!clerkUserId) {
     throw new ApiError(401, "UNAUTHENTICATED", "Authentication required.");
   }
   const db = getDb();
-  const user = await db.staffUser.findUnique({ where: { clerkUserId } });
+  let user = await db.staffUser.findUnique({ where: { clerkUserId } });
+  if (!user && !isDevAuthStubEnabled()) {
+    user = await tryAutoProvisionFromTrustedInvite(clerkUserId);
+  }
   return assertStaffRecordValid(user);
 }
 

@@ -75,6 +75,7 @@ const EVENT_LABELS: Record<string, string> = {
   CHAOS_OVERRUN_RECORDED: "Test: 40-min overrun logged",
   CHAOS_NO_SHOW_READY_TO_REQUEUE: "Test: missed-call case added",
   EARLY_FIT_APPROVED: "Early arrival seen in open slot",
+  STAFF_AUTO_PROVISIONED_FROM_INVITE: "Invited staff account activated",
 };
 
 export function formatEventLabel(eventType: string): string {
