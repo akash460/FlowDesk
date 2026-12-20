@@ -22,14 +22,22 @@ export interface CurrentStaffInfo {
   accessExpiresAt: string | null;
 }
 
+export interface DemoSwitcherInfo {
+  enabled: boolean;
+  baseDisplayName: string;
+  activeClerkUserId: string;
+}
+
 export interface StaffContextValue {
   staff: CurrentStaffInfo | null;
   demoMode: boolean;
   devAuthStub: boolean;
+  demoSwitcher: DemoSwitcherInfo | null;
   loading: boolean;
   error: string | null;
   accessDenied: string | null;
   refreshStaff: () => Promise<void>;
+  switchDemoPersona: (clerkUserId: string | null) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -37,10 +45,12 @@ const StaffContext = createContext<StaffContextValue>({
   staff: null,
   demoMode: false,
   devAuthStub: false,
+  demoSwitcher: null,
   loading: true,
   error: null,
   accessDenied: null,
   refreshStaff: async () => {},
+  switchDemoPersona: async () => {},
   signOut: async () => {},
 });
 
@@ -49,6 +59,7 @@ export function StaffProvider({ children }: { children: ReactNode }) {
   const [staff, setStaff] = useState<CurrentStaffInfo | null>(null);
   const [demoMode, setDemoMode] = useState(false);
   const [devAuthStub, setDevAuthStub] = useState(false);
+  const [demoSwitcher, setDemoSwitcher] = useState<DemoSwitcherInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [accessDenied, setAccessDenied] = useState<string | null>(null);
@@ -93,10 +104,12 @@ export function StaffProvider({ children }: { children: ReactNode }) {
       const data = (await res.json()) as {
         staff: CurrentStaffInfo;
         flags: { demoMode: boolean; devAuthStub: boolean };
+        demoSwitcher?: DemoSwitcherInfo;
       };
       setStaff(data.staff);
       setDemoMode(data.flags.demoMode);
       setDevAuthStub(data.flags.devAuthStub);
+      setDemoSwitcher(data.demoSwitcher?.enabled ? data.demoSwitcher : null);
       setClerkMounted(!data.flags.devAuthStub);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication error.");
@@ -105,7 +118,42 @@ export function StaffProvider({ children }: { children: ReactNode }) {
     }
   }, [router]);
 
+  const switchDemoPersona = useCallback(async (clerkUserId: string | null) => {
+    const res = await fetch("/api/auth/demo-switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clerkUserId }),
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as {
+        error?: { message?: string };
+      } | null;
+      throw new Error(body?.error?.message ?? "Could not switch demo role.");
+    }
+    const data = (await res.json()) as {
+      activeRole?: "RECEPTIONIST" | "DOCTOR" | "MANAGER";
+    };
+    const path = window.location.pathname;
+    const managerOnly = ["/insights", "/chaos", "/activity"].some((p) =>
+      path.startsWith(p),
+    );
+    const receptionOrManagerOnly = ["/patients", "/appointments"].some((p) =>
+      path.startsWith(p),
+    );
+    const shouldRedirectToQueue =
+      (managerOnly && data.activeRole !== "MANAGER") ||
+      (receptionOrManagerOnly && data.activeRole === "DOCTOR");
+    window.location.assign(shouldRedirectToQueue ? "/queue" : path);
+  }, []);
+
   const signOut = useCallback(async () => {
+    if (demoSwitcher?.enabled) {
+      await fetch("/api/auth/demo-switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clerkUserId: null }),
+      }).catch(() => {});
+    }
     if (clerkSignOutRef.current) {
       await clerkSignOutRef.current();
       setStaff(null);
@@ -114,7 +162,7 @@ export function StaffProvider({ children }: { children: ReactNode }) {
     await fetch("/api/auth/dev-logout", { method: "POST" });
     setStaff(null);
     router.replace("/login");
-  }, [router]);
+  }, [demoSwitcher, router]);
 
   useEffect(() => {
     void refreshStaff();
@@ -126,10 +174,12 @@ export function StaffProvider({ children }: { children: ReactNode }) {
         staff,
         demoMode,
         devAuthStub,
+        demoSwitcher,
         loading,
         error,
         accessDenied,
         refreshStaff,
+        switchDemoPersona,
         signOut,
       }}
     >

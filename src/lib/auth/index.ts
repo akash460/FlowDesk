@@ -8,6 +8,8 @@ import { ApiError } from "@/lib/security/http";
 import { parseTrustedInviteMetadata } from "./provisioning";
 
 export const DEV_AUTH_COOKIE_NAME = "flowdesk_dev_staff_id";
+export const DEMO_PERSONA_COOKIE_NAME = "flowdesk_demo_persona";
+export const DEMO_PERSONA_PREFIX = "demo_clerk_";
 
 export interface AuthenticatedStaff {
   id: string;
@@ -155,7 +157,61 @@ async function tryAutoProvisionFromTrustedInvite(
   });
 }
 
-export async function requireStaff(): Promise<AuthenticatedStaff> {
+export interface StaffWithDemoContext {
+  staff: AuthenticatedStaff;
+  baseStaff: AuthenticatedStaff;
+  canSwitchDemoRoles: boolean;
+}
+
+/**
+ * Guards demo persona switching strictly server-side:
+ * - Returns 404 when DEMO_MODE=false (exposes zero switcher surface).
+ * - Requires an active, unexpired base account with demoReviewer=true (real staff get 403).
+ * - Allows switching ONLY to active, unexpired seeded demo_clerk_* personas (never real staff).
+ */
+export function assertDemoPersonaSwitchAllowed(
+  baseStaff: AuthenticatedStaff,
+  targetPersona: AuthenticatedStaff | null,
+  nowWallClock: Date = wallClockNow(),
+): void {
+  if (!isDemoModeEnabled()) {
+    throw new ApiError(404, "NOT_FOUND", "Not found.");
+  }
+  if (!baseStaff.active) {
+    throw new ApiError(403, "ACCOUNT_DEACTIVATED", "Staff account is deactivated.");
+  }
+  if (baseStaff.accessExpiresAt && nowWallClock.getTime() >= baseStaff.accessExpiresAt.getTime()) {
+    throw new ApiError(403, "ACCESS_EXPIRED", "Staff access window has expired.");
+  }
+  if (!baseStaff.demoReviewer) {
+    throw new ApiError(
+      403,
+      "FORBIDDEN",
+      "Only authorized demo reviewer accounts may switch demo roles.",
+    );
+  }
+  if (targetPersona === null) {
+    return;
+  }
+  if (!targetPersona.clerkUserId.startsWith(DEMO_PERSONA_PREFIX)) {
+    throw new ApiError(
+      403,
+      "FORBIDDEN",
+      "Cannot switch into a non-demo staff account.",
+    );
+  }
+  if (!targetPersona.active) {
+    throw new ApiError(403, "FORBIDDEN", "Selected demo role is inactive.");
+  }
+  if (
+    targetPersona.accessExpiresAt &&
+    nowWallClock.getTime() >= targetPersona.accessExpiresAt.getTime()
+  ) {
+    throw new ApiError(403, "FORBIDDEN", "Selected demo role has expired.");
+  }
+}
+
+export async function requireBaseStaff(): Promise<AuthenticatedStaff> {
   const clerkUserId = await resolveClerkUserId();
   if (!clerkUserId) {
     throw new ApiError(401, "UNAUTHENTICATED", "Authentication required.");
@@ -166,6 +222,45 @@ export async function requireStaff(): Promise<AuthenticatedStaff> {
     user = await tryAutoProvisionFromTrustedInvite(clerkUserId);
   }
   return assertStaffRecordValid(user);
+}
+
+export async function requireStaffWithDemoContext(): Promise<StaffWithDemoContext> {
+  const baseStaff = await requireBaseStaff();
+  const canSwitch = isDemoModeEnabled() && baseStaff.demoReviewer === true;
+  if (!canSwitch) {
+    return { staff: baseStaff, baseStaff, canSwitchDemoRoles: false };
+  }
+
+  const cookieStore = await cookies();
+  const requestedPersonaId = cookieStore.get(DEMO_PERSONA_COOKIE_NAME)?.value ?? null;
+  if (
+    !requestedPersonaId ||
+    requestedPersonaId === baseStaff.clerkUserId ||
+    !requestedPersonaId.startsWith(DEMO_PERSONA_PREFIX)
+  ) {
+    return { staff: baseStaff, baseStaff, canSwitchDemoRoles: true };
+  }
+
+  const db = getDb();
+  const personaRow = await db.staffUser.findUnique({
+    where: { clerkUserId: requestedPersonaId },
+  });
+  if (!personaRow) {
+    return { staff: baseStaff, baseStaff, canSwitchDemoRoles: true };
+  }
+  try {
+    const persona = assertStaffRecordValid(personaRow);
+    assertDemoPersonaSwitchAllowed(baseStaff, persona);
+    return { staff: persona, baseStaff, canSwitchDemoRoles: true };
+  } catch {
+    // Stale or disallowed cookie falls back safely to the real reviewer identity.
+    return { staff: baseStaff, baseStaff, canSwitchDemoRoles: true };
+  }
+}
+
+export async function requireStaff(): Promise<AuthenticatedStaff> {
+  const ctx = await requireStaffWithDemoContext();
+  return ctx.staff;
 }
 
 export async function getOptionalStaff(): Promise<AuthenticatedStaff | null> {

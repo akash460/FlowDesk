@@ -7,6 +7,7 @@ import { assertSameOrigin, jsonError, parsePagination, parseStrictJson } from "@
 import { checkRateLimit } from "@/lib/security/rateLimit";
 import { generatePublicToken, hashPublicToken, timingSafeHashEquals } from "@/lib/security/tokens";
 import {
+  assertDemoPersonaSwitchAllowed,
   assertDemoSimulationAccess,
   assertDoctorResourceScope,
   assertStaffRecordValid,
@@ -327,6 +328,63 @@ describe("Security, Permission Matrix & Hardening (PRD 16.3)", () => {
     // DEMO_MODE=false returns 404 (not 403 — zero exposed surface)
     setTestEnv({ DEMO_MODE: "false" });
     expect(() => assertDemoSimulationAccess(reviewer)).toThrow(/not found/i);
+  });
+
+  it("enforces demo role switching strictly for demoReviewer accounts in DEMO_MODE", () => {
+    const reviewer = {
+      id: "rev-base",
+      clerkUserId: "clerk_real_reviewer",
+      displayName: "Demo Reviewer",
+      role: StaffRole.MANAGER,
+      active: true,
+      canAssignUrgency: true,
+      demoReviewer: true,
+      accessExpiresAt: new Date(wallClockNow().getTime() + 60_000),
+      doctorResourceId: null,
+    };
+    const realReceptionist = {
+      ...reviewer,
+      id: "real-rec",
+      clerkUserId: "clerk_real_rec",
+      role: StaffRole.RECEPTIONIST,
+      demoReviewer: false,
+      canAssignUrgency: false,
+      accessExpiresAt: null,
+    };
+    const demoReceptionist = {
+      ...realReceptionist,
+      id: "demo-rec",
+      clerkUserId: "demo_clerk_reception_01",
+    };
+    const realManager = {
+      ...reviewer,
+      id: "real-mgr",
+      clerkUserId: "clerk_real_mgr",
+      demoReviewer: false,
+      accessExpiresAt: null,
+    };
+
+    // Allowed: DEMO_MODE=true + active unexpired demoReviewer -> seeded demo_clerk_* persona
+    expect(() =>
+      assertDemoPersonaSwitchAllowed(reviewer, demoReceptionist),
+    ).not.toThrow();
+    expect(() => assertDemoPersonaSwitchAllowed(reviewer, null)).not.toThrow();
+
+    // Blocked: demoReviewer cannot switch into a real non-demo staff account
+    expect(() =>
+      assertDemoPersonaSwitchAllowed(reviewer, realManager),
+    ).toThrow(/non-demo/i);
+
+    // Blocked: non-reviewer real staff cannot switch roles
+    expect(() =>
+      assertDemoPersonaSwitchAllowed(realReceptionist, demoReceptionist),
+    ).toThrow(/demo reviewer/i);
+
+    // Blocked: DEMO_MODE=false returns 404
+    setTestEnv({ DEMO_MODE: "false" });
+    expect(() =>
+      assertDemoPersonaSwitchAllowed(reviewer, demoReceptionist),
+    ).toThrow(/not found/i);
   });
 
   it("24–28. enforces Origin check, Zod strictness, safe error shape, and security headers", async () => {

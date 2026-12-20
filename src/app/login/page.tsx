@@ -115,9 +115,13 @@ export default function LoginPage() {
       <Card className="w-full max-w-xl">
         <CardHeader>
           <div>
-            <CardTitle className="text-lg">Choose a demo role</CardTitle>
+            <CardTitle className="text-lg">
+              {devAccounts ? "Choose a demo role" : "Staff & Demo Sign In"}
+            </CardTitle>
             <p className="mt-1 text-[13px] text-slate-500">
-              Try FlowDesk from the perspective of a Manager, Doctor, or Receptionist.
+              {devAccounts
+                ? "Try FlowDesk from the perspective of a Manager, Doctor, or Receptionist."
+                : "Sign in with your demo or invited staff email and password."}
             </p>
           </div>
           {loading ? (

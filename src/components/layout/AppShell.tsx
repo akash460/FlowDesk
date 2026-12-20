@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -98,10 +98,66 @@ function friendlyRole(role: "RECEPTIONIST" | "DOCTOR" | "MANAGER"): string {
   return "Reception";
 }
 
+interface DemoPersonaOption {
+  clerkUserId: string;
+  displayName: string;
+  role: "RECEPTIONIST" | "DOCTOR" | "MANAGER";
+  canAssignUrgency: boolean;
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { staff, demoMode, loading, error, accessDenied, refreshStaff, signOut } = useStaff();
+  const {
+    staff,
+    demoMode,
+    demoSwitcher,
+    loading,
+    error,
+    accessDenied,
+    refreshStaff,
+    switchDemoPersona,
+    signOut,
+  } = useStaff();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [demoBase, setDemoBase] = useState<DemoPersonaOption | null>(null);
+  const [demoPersonas, setDemoPersonas] = useState<DemoPersonaOption[]>([]);
+  const [switchingRole, setSwitchingRole] = useState(false);
+
+  useEffect(() => {
+    if (!demoSwitcher?.enabled) {
+      setDemoPersonas([]);
+      setDemoBase(null);
+      return;
+    }
+    let active = true;
+    fetch("/api/auth/demo-personas", { cache: "no-store" })
+      .then(async (res) => {
+        if (!active || !res.ok) return;
+        const data = (await res.json()) as {
+          base: DemoPersonaOption;
+          personas: DemoPersonaOption[];
+        };
+        if (active) {
+          setDemoBase(data.base);
+          setDemoPersonas(data.personas);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [demoSwitcher?.enabled]);
+
+  const handleDemoSwitch = async (value: string) => {
+    setSwitchingRole(true);
+    try {
+      const target =
+        demoBase && value === demoBase.clerkUserId ? null : value;
+      await switchDemoPersona(target);
+    } catch {
+      setSwitchingRole(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -160,6 +216,40 @@ export function AppShell({ children }: { children: ReactNode }) {
     return false;
   });
 
+  const renderDemoRoleSwitcher = () => {
+    if (!demoSwitcher?.enabled || !demoBase || demoPersonas.length === 0) {
+      return null;
+    }
+    return (
+      <div className="mb-2.5">
+        <label
+          htmlFor="flowdesk-demo-role-switcher"
+          className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500"
+        >
+          Preview role
+        </label>
+        <select
+          id="flowdesk-demo-role-switcher"
+          name="demoRole"
+          disabled={switchingRole}
+          value={demoSwitcher.activeClerkUserId}
+          onChange={(e) => void handleDemoSwitch(e.target.value)}
+          className="h-9 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-[12.5px] font-medium text-slate-700 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
+        >
+          <option value={demoBase.clerkUserId}>
+            {demoBase.displayName.split(" (")[0]} — {friendlyRole(demoBase.role)} (Default)
+          </option>
+          {demoPersonas.map((p) => (
+            <option key={p.clerkUserId} value={p.clerkUserId}>
+              {p.displayName.split(" (")[0]} — {friendlyRole(p.role)}
+              {p.canAssignUrgency ? " (Urgency)" : ""}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  };
+
   const renderNavLinks = (closeOnClick = false) => (
     <nav aria-label="Primary" className="mt-5 flex-1 space-y-1 px-3">
       {visibleNav.map((item) => {
@@ -209,6 +299,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         {renderNavLinks()}
         <div className="border-t border-slate-100 p-4">
+          {renderDemoRoleSwitcher()}
           <div className="rounded-xl bg-slate-50 p-3.5">
             <p className="truncate text-[13px] font-semibold text-slate-900">
               {staff.displayName.split(" (")[0]}
@@ -259,6 +350,34 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
             {renderNavLinks(true)}
             <div className="border-t border-slate-100 p-4">
+              {demoSwitcher?.enabled && demoBase && demoPersonas.length > 0 ? (
+                <div className="mb-2.5">
+                  <label
+                    htmlFor="flowdesk-demo-role-switcher-mobile"
+                    className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500"
+                  >
+                    Preview role
+                  </label>
+                  <select
+                    id="flowdesk-demo-role-switcher-mobile"
+                    name="demoRoleMobile"
+                    disabled={switchingRole}
+                    value={demoSwitcher.activeClerkUserId}
+                    onChange={(e) => void handleDemoSwitch(e.target.value)}
+                    className="h-9 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-[12.5px] font-medium text-slate-700"
+                  >
+                    <option value={demoBase.clerkUserId}>
+                      {demoBase.displayName.split(" (")[0]} — {friendlyRole(demoBase.role)} (Default)
+                    </option>
+                    {demoPersonas.map((p) => (
+                      <option key={p.clerkUserId} value={p.clerkUserId}>
+                        {p.displayName.split(" (")[0]} — {friendlyRole(p.role)}
+                        {p.canAssignUrgency ? " (Urgency)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
               <button
                 type="button"
                 onClick={() => void signOut()}

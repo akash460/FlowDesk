@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { DEV_AUTH_COOKIE_NAME } from "@/lib/auth";
+import {
+  DEMO_PERSONA_COOKIE_NAME,
+  DEV_AUTH_COOKIE_NAME,
+} from "@/lib/auth";
+import { isDevelopmentEnv } from "@/lib/env";
 import { assertSameOrigin, createRequestId, jsonError } from "@/lib/security/http";
 
 export async function POST(request: Request) {
@@ -11,6 +15,13 @@ export async function POST(request: Request) {
     response.cookies.set(DEV_AUTH_COOKIE_NAME, "", {
       httpOnly: true,
       sameSite: "lax",
+      path: "/",
+      maxAge: 0,
+    });
+    response.cookies.set(DEMO_PERSONA_COOKIE_NAME, "", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: !isDevelopmentEnv(),
       path: "/",
       maxAge: 0,
     });
