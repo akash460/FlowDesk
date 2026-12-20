@@ -27,7 +27,24 @@ function attachSecurityHeaders(response: NextResponse): NextResponse {
 
 const clerkHandler = clerkMiddleware(async (auth, request) => {
   if (!isPublicRoute(request)) {
-    await auth.protect();
+    const { userId } = await auth();
+    if (!userId) {
+      if (request.nextUrl.pathname.startsWith("/api/")) {
+        return attachSecurityHeaders(
+          NextResponse.json(
+            {
+              error: {
+                code: "UNAUTHENTICATED",
+                message: "Authentication required.",
+              },
+            },
+            { status: 401 },
+          ),
+        );
+      }
+      const loginUrl = new URL("/login", request.url);
+      return attachSecurityHeaders(NextResponse.redirect(loginUrl));
+    }
   }
   return attachSecurityHeaders(NextResponse.next());
 });
